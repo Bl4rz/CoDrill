@@ -25,7 +25,8 @@ import type { ChatMessage, LiveProblem, LiveSession, RunResult, Speaker, Stroke 
 import type { CaptionLine, InterviewerState } from "@/components/live/Tiles";
 import type { Expression } from "@/components/pixel/Mascot";
 
-const RETRY_DELAYS = [4000, 8000, 16000];
+// Longer than a network blip needs, because the usual cause is a per-minute token cap on the AI provider, which takes up to a minute to clear.
+const RETRY_DELAYS = [6000, 15000, 30000];
 const SAVE_DEBOUNCE_MS = 400;
 const IDLE_CHECK_EVERY_MS = 20_000;
 

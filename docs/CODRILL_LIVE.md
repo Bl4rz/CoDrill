@@ -69,3 +69,42 @@ against the real model (see "How it was tested"). The existing game was re-teste
 - **Not tested on real hardware:** my test browser could not open real microphone or camera devices, so I stubbed
   `getUserMedia` with synthetic streams and the speech recogniser with a fake. The device code paths ran, but real
   speech recognition, a real webcam, iOS Safari and screen readers still need a human pass.
+
+
+## The interview engine (Live 6)
+
+The interviewer is a state machine plus a model. The rules decide *what is allowed*; the model decides *what to say*.
+
+**Phases (11):** introduction, experience, problem, clarify, approach, code, test, complexity, follow-ups, your questions, wrap-up. `engine/phases.ts` holds the legal transitions. `engine/policy.ts` holds the guards (realistic mode needs an approach discussion before coding; tests need code or a run; follow-ups need complexity first), per-phase exchange budgets (so it cannot linger in small talk) and clock pacing (one step at a time toward coding, a hard move to your-questions with ~12% of the time left). The model may *propose* a phase; `reconcilePhase` accepts or overrides it.
+
+**Events, not keystrokes.** Only these can reach the AI: a finished answer (voice or chat), a submitted explanation, a test run that the policy says is worth it, an explicit help request, a phase transition, a follow-up request, a time warning / time up, and one idle check-in after a long silence. Typing, a plain Run, and most failing test runs are handled locally (realistic mode calls the model on every 3rd consecutive failure; learning mode on a first run, a change of result and every 2nd failure; a first full pass always).
+
+**Context per turn (compact):** phase, time left and pace, exchange count, a rolling summary (<= 900 chars, written by the model each turn), the last 8 messages, difficulty, hint level, the problem and a server-only rubric, and, only when the workspace is shared, the code, a diff summary and the verified test facts.
+
+**Honesty.** `engine/facts.ts` records what actually ran. The prompt gets a FACTS block ("NOT AVAILABLE" when the editor is not shared). Replies are checked for claims ("all tests pass", wrong counts, "your code runs") that the facts do not support; on a violation there is one repair attempt, then the offending sentences are removed. In realistic mode a leak guard checks for rubric spoilers the same way. These are heuristic safety nets, not proofs. Observations about code are downgraded to "inferred" when the workspace is not shared.
+
+**Structured output.** One forced tool call, `submit_interviewer_turn`, validated with zod: message (<= 900), phase, next action, optional visual id (closed list, learning mode only), up to 5 observations (criterion, rating, observed/inferred, note) and the new summary. One repair for a bad shape, then a plain-text degrade.
+
+**Untrusted data.** Candidate speech, code, console output and job text are fenced in tags and neutralized; the system prompt says to treat them as data.
+
+**Modes.** Realistic: no immediate answers, asks for reasoning, data-structure choice, edge cases and complexity; a hint request before an attempt is declined; level 3 only when the candidate says they are stuck; waits longer before replying. Learning: hints 1-3, "Explain" and "Example" buttons, and six interactive demonstrations (hash lookup, sliding window, merge, queue window, Big-O, off-by-one) opened from the interviewer's message.
+
+**Provider-independent.** `src/lib/ai/` has one `AiProvider` interface and adapters for Groq (default), any OpenAI-compatible endpoint, and Anthropic. Keys stay on the server.
+
+| Env var | Meaning | Default |
+|---|---|---|
+| `LIVE_AI_PROVIDER` | `groq`, `openai-compatible` or `anthropic` | `groq` |
+| `LIVE_AI_MODEL` | model name | provider default (Groq: `GROQ_MODEL`) |
+| `LIVE_AI_BASE_URL` / `LIVE_AI_API_KEY` | for OpenAI-compatible | none |
+| `LIVE_AI_STRUCTURED` | `tools` or `json` mode | `tools` |
+| `ANTHROPIC_API_KEY` | for the Anthropic adapter | none |
+| `LIVE_AI_TIMEOUT_MS` | per-request timeout | 30000 |
+| `LIVE_AI_MAX_TOKENS` | output cap per turn | 900 |
+| `LIVE_AI_TEMPERATURE` | sampling temperature | provider default |
+| `LIVE_MAX_TURNS` | per-interview turn cap (client-reported, so a soft limit) | 80 |
+
+**Limits to know about.**
+- A turn costs about 2,100 input tokens plus up to 900 output tokens. The Groq key in use has an 8,000 tokens-per-minute cap, so about 2-3 turns fit in a minute for the whole site. Use a higher tier or another provider (via the adapters) before real traffic.
+- Only Groq was tested against a real service. The OpenAI-compatible adapter was tested against a local mock server and the Anthropic adapter against a fake client.
+- The claim and spoiler guards are heuristics.
+- Real mic, camera, speech recognition and iOS Safari have not been tested.
