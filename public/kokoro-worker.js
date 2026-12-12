@@ -70,6 +70,14 @@ function audioProblem(a) {
   return null;
 }
 
+// People pause between sentences, and a little longer after a question. Without it the voice reads like
+// one long breath. Seconds of silence to leave after this sentence, shorter at higher speeds.
+function pauseAfter(sentence, speed) {
+  const end = sentence.trim().slice(-1);
+  const base = end === "?" ? 0.34 : end === "." || end === "!" ? 0.24 : 0.14;
+  return base / Math.max(0.5, speed || 1);
+}
+
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function run() {
@@ -85,7 +93,7 @@ async function run() {
       if (job.epoch !== epoch) break;
       const started = performance.now();
       try {
-        const out = await tts.generate(sentence, { voice: job.voice });
+        const out = await tts.generate(sentence, { voice: job.voice, speed: job.speed });
         if (job.epoch !== epoch) break;
         const audio = out.audio;
         // A chunk of NaN plays as static. Never let one through.
@@ -93,7 +101,7 @@ async function run() {
           if (!Number.isFinite(audio[i])) throw new Error("Audio check failed: not-a-number samples");
         }
         postMessage(
-          { type: "chunk", id: job.id, epoch: job.epoch, audio, sampleRate: out.sampling_rate, genMs: performance.now() - started },
+          { type: "chunk", id: job.id, epoch: job.epoch, audio, sampleRate: out.sampling_rate, genMs: performance.now() - started, pause: pauseAfter(sentence, job.speed) },
           [audio.buffer],
         );
       } catch (err) {
@@ -115,7 +123,7 @@ self.onmessage = (event) => {
     queue.length = 0;
   } else if (msg.type === "speak") {
     epoch = msg.epoch;
-    queue.push({ id: msg.id, epoch: msg.epoch, sentences: msg.sentences, voice: msg.voice });
+    queue.push({ id: msg.id, epoch: msg.epoch, sentences: msg.sentences, voice: msg.voice, speed: msg.speed || 1 });
     void run();
   }
 };

@@ -59,6 +59,9 @@ export function AuthButton() {
         <PixelLink href="/adventure" variant="ghost" size="sm">
           Adventure
         </PixelLink>
+        <PixelLink href="/live" variant="ghost" size="sm">
+          Live
+        </PixelLink>
         <PixelLink href="/profile" variant="ghost" size="sm">
           Profile
         </PixelLink>

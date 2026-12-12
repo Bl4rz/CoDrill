@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { getVoicePrefs } from "@/lib/voice/prefs";
 
 const VOICE_STORAGE_KEY = "codrill:tts-voice-uri";
 
@@ -100,7 +101,7 @@ export function useSpeechSynthesis() {
       // A mild, deliberate pace reads as more measured/interviewer-like than
       // the default — most system voices' rate=1.0 was tuned for reading
       // software UI aloud, not holding a conversation.
-      utterance.rate = 0.95;
+      utterance.rate = Math.min(2, Math.max(0.5, 0.95 * getVoicePrefs().speed));
       utterance.onstart = () => setIsSpeaking(true);
       utterance.onend = () => setIsSpeaking(false);
       utterance.onerror = () => setIsSpeaking(false);

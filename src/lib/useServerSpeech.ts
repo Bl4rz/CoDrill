@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getVoicePrefs } from "@/lib/voice/prefs";
 
 /**
  * Plays interviewer speech via /api/tts/speak, which tries Edge TTS, then
@@ -51,6 +52,9 @@ export function useServerSpeech() {
         .then((blob) => {
           const url = URL.createObjectURL(blob);
           const audio = new Audio(url);
+          // Faster or slower without changing the pitch of the voice.
+          audio.playbackRate = getVoicePrefs().speed;
+          audio.preservesPitch = true;
           currentAudioRef.current = audio;
           const finish = () => {
             URL.revokeObjectURL(url);

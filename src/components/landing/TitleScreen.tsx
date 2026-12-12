@@ -10,6 +10,7 @@ import { HudMenu } from "@/components/pixel/HudMenu";
 const MENU_LINKS = [
   { href: "#how-it-works", label: "How it works" },
   { href: "#boss", label: "Boss battles" },
+  { href: "/live", label: "Live interview" },
   { href: "#faq", label: "FAQ" },
   { href: "/start", signedInHref: "/hub", label: "Press start" },
   { label: "Sign in", action: "signin" as const },
@@ -41,6 +42,11 @@ export function TitleScreen() {
           <li>
             <a href="#boss" className={NAV_LINK}>
               Boss battles
+            </a>
+          </li>
+          <li>
+            <a href="/live" className={NAV_LINK}>
+              Live interview
             </a>
           </li>
           <li>

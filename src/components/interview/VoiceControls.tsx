@@ -2,16 +2,17 @@
 
 import { PixelButton } from "@/components/pixel/PixelButton";
 import { Chunks } from "@/components/pixel/Chunks";
-import { kokoro } from "@/lib/kokoro/client";
+import { kokoro, useKokoro } from "@/lib/kokoro/client";
 import { KOKORO_VOICES, type KokoroVoiceId } from "@/lib/kokoro/protocol";
 import type { InterviewerVoice } from "@/lib/useInterviewerVoice";
+import { prepareForSpeech } from "@/lib/voice/speechText";
 
 const FIELD =
   "max-w-[190px] border-[3px] border-line bg-ink px-2 py-1.5 text-sm text-paper focus:outline-3 focus:outline-offset-2 focus:outline-amber";
 
 /** Opt-in "Better voice": downloads about 330 MB once, then runs on this device's GPU. */
-function BetterVoice({ voice }: { voice: InterviewerVoice }) {
-  const k = voice.kokoro;
+export function BetterVoice() {
+  const k = useKokoro();
   // Only offered where it can actually run; the device check happens in the store, after hydration.
   if (k.supported !== true && k.status !== "failed") return null;
 
@@ -92,7 +93,7 @@ export function VoiceControls({ voice }: { voice: InterviewerVoice }) {
             if (tts.isSpeaking) {
               tts.cancel();
             } else {
-              tts.speak(lastSpokenText);
+              tts.speak(prepareForSpeech(lastSpokenText));
             }
           }}
           title={tts.isSpeaking ? "Stop" : "Repeat the last thing the interviewer said"}
@@ -109,7 +110,7 @@ export function VoiceControls({ voice }: { voice: InterviewerVoice }) {
       >
         Voice {voiceOn ? "on" : "off"}
       </PixelButton>
-      <BetterVoice voice={voice} />
+      <BetterVoice />
       {usingBrowserVoice && browserTts.voices.length > 1 && (
         <select
           value={browserTts.voiceURI ?? ""}
