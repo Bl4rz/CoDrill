@@ -97,7 +97,7 @@ export function useMediaDevices() {
       stream.getAudioTracks()[0]?.addEventListener("ended", () => {
         audioRef.current = null;
         stopMeter();
-        setMic(fail("microphone", "busy"));
+        setMic(fail("microphone", "disconnected"));
       });
     } catch (err) {
       setMic(fail("microphone", classifyMediaError(err)));
@@ -116,7 +116,7 @@ export function useMediaDevices() {
       stream.getVideoTracks()[0]?.addEventListener("ended", () => {
         videoRef.current = null;
         setVideoStream(null);
-        setCam(fail("camera", "busy"));
+        setCam(fail("camera", "disconnected"));
       });
     } catch (err) {
       setCam(fail("camera", classifyMediaError(err)));

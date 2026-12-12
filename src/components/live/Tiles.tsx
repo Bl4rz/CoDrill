@@ -23,7 +23,7 @@ const HEIGHTS = Array.from({ length: BARS }, (_, i) => 28 + Math.round(Math.abs(
  * move only while the interviewer voice is actually playing; they are an indicator, not a measurement
  * of the audio itself (voices come from different engines).
  */
-export function InterviewerTile({ state, expression, compact = false }: { state: InterviewerState; expression: Expression; compact?: boolean }) {
+export function InterviewerTile({ state, expression, compact = false, onInterrupt }: { state: InterviewerState; expression: Expression; compact?: boolean; onInterrupt?: () => void }) {
   const speaking = state === "speaking";
   return (
     <div
@@ -31,6 +31,17 @@ export function InterviewerTile({ state, expression, compact = false }: { state:
       role="group"
       aria-label="AI interviewer"
     >
+      {speaking && onInterrupt && (
+        <button
+          type="button"
+          onClick={onInterrupt}
+          className="absolute left-2 top-2 z-10 inline-flex min-h-9 items-center border-[3px] border-red bg-ink px-2 text-xs font-bold text-red hover:bg-red hover:text-ink"
+          aria-label="Interrupt the interviewer"
+          title="Stop the interviewer talking"
+        >
+          Stop talking
+        </button>
+      )}
       <div className={speaking ? "ring-pulse" : undefined}>
         <Mascot crop="head" expression={expression} k={compact ? 2 : 3} title="Codrill AI interviewer" />
       </div>
@@ -56,7 +67,7 @@ export function InterviewerTile({ state, expression, compact = false }: { state:
 }
 
 /** The candidate's own tile. The camera is shown back to them only: it is never recorded or uploaded. */
-export function SelfTile({ stream, cam, mic, level, compact = false }: { stream: MediaStream | null; cam: DeviceStatus; mic: DeviceStatus; level: number; compact?: boolean }) {
+export function SelfTile({ stream, cam, mic, level, status, compact = false }: { stream: MediaStream | null; cam: DeviceStatus; mic: DeviceStatus; level: number; status?: "listening" | "hearing" | null; compact?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const el = video.current;
@@ -77,7 +88,17 @@ export function SelfTile({ stream, cam, mic, level, compact = false }: { stream:
         </div>
       )}
       <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-ink/80 px-2 py-1 text-xs">
-        <span className="font-medium">You</span>
+        <span className="font-medium">
+          You
+          {status && (
+            <>
+              <span aria-hidden="true" className={`ml-1.5 inline-block size-2 bg-green align-middle ${status === "hearing" ? "animate-pulse" : ""}`} />
+              <span className="sr-only" role="status">
+                {status === "hearing" ? "Hearing you" : "Listening"}
+              </span>
+            </>
+          )}
+        </span>
         <span className="flex items-center gap-1.5">
           {micOn && (
             <span className="flex h-3 w-10 items-end bg-ink" aria-hidden="true">

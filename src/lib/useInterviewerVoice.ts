@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSpeechSynthesis } from "@/lib/useSpeechSynthesis";
 import { useServerSpeech } from "@/lib/useServerSpeech";
 import { kokoro, useKokoro } from "@/lib/kokoro/client";
+import { prepareForSpeech } from "@/lib/voice/speechText";
 
 /**
  * The interviewer's voice, shared by the normal runner and Adventure. If the player
@@ -40,17 +41,30 @@ export function useInterviewerVoice() {
       // If the better voice gave up (bad audio, too slow) the line it was in the middle of
       // would just stop. Say the whole line again with the standard voice instead.
       if (wasBetter.current && kokoroState.status === "failed" && voiceOn && lastSpokenTextRef.current && standard.isSupported) {
-        standard.speak(lastSpokenTextRef.current);
+        standard.speak(prepareForSpeech(lastSpokenTextRef.current));
       }
     }
     wasBetter.current = betterVoice;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on switching engines
   }, [betterVoice]);
 
-  const say = (text: string) => {
+  // If the server voice breaks while a line is being spoken (offline, every provider down), that line would
+  // be lost. Say it again with the browser's own voice so the interviewer is never silently mute.
+  const serverFailed = !serverTts.isSupported;
+  const wasServerFailed = useRef(false);
+  useEffect(() => {
+    if (serverFailed && !wasServerFailed.current && !betterVoice && voiceOn && lastSpokenTextRef.current && browserTts.isSupported) {
+      browserTts.speak(prepareForSpeech(lastSpokenTextRef.current));
+    }
+    wasServerFailed.current = serverFailed;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the server voice fails
+  }, [serverFailed]);
+
+  /** Speak a line. `silent` remembers it (so "Repeat" works) without saying it now. */
+  const say = (text: string, options?: { silent?: boolean }) => {
     setLastSpokenText(text);
     lastSpokenTextRef.current = text;
-    if (voiceOn && tts.isSupported) tts.speak(text);
+    if (!options?.silent && voiceOn && tts.isSupported) tts.speak(prepareForSpeech(text));
   };
 
   useEffect(() => {
@@ -61,7 +75,7 @@ export function useInterviewerVoice() {
       if (document.hidden) {
         tts.cancel();
       } else if (voiceOn && tts.isSupported && lastSpokenTextRef.current) {
-        tts.speak(lastSpokenTextRef.current);
+        tts.speak(prepareForSpeech(lastSpokenTextRef.current));
       }
     }
     document.addEventListener("visibilitychange", handleVisibilityChange);

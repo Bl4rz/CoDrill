@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from "react";
 import { KOKORO_VOICES, type FromWorker, type KokoroVoiceId, type ToWorker } from "./protocol";
 import { splitSentences } from "./split";
+import { getVoicePrefs } from "@/lib/voice/prefs";
 
 const KEY_ON = "codrill:kokoro-on";
 const KEY_VOICE = "codrill:kokoro-voice";
@@ -153,7 +154,7 @@ function onChunk(msg: Extract<FromWorker, { type: "chunk" }>) {
   source.connect(audioCtx.destination);
   const startAt = Math.max(audioCtx.currentTime + 0.04, nextStart);
   source.start(startAt);
-  nextStart = startAt + buffer.duration;
+  nextStart = startAt + buffer.duration + Math.max(0, Math.min(1, msg.pause ?? 0));
   sources.push(source);
   source.onended = () => {
     sources = sources.filter((s) => s !== source);
@@ -224,7 +225,7 @@ export const kokoro = {
     const sentences = splitSentences(text);
     if (sentences.length === 0) return;
     pendingJobs += 1;
-    send({ type: "speak", id: nextId++, epoch, sentences, voice: state.voice });
+    send({ type: "speak", id: nextId++, epoch, sentences, voice: state.voice, speed: getVoicePrefs().speed });
     refreshSpeaking();
   },
   cancel() {

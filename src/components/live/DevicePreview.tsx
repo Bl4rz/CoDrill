@@ -2,7 +2,9 @@
 
 import { useEffect, useRef } from "react";
 import type { MediaDevicesApi } from "@/lib/live/useMediaDevices";
+import { BetterVoice } from "@/components/interview/VoiceControls";
 import { MicIcon, MicOffIcon, VideoIcon, VideoOffIcon } from "./icons";
+import { VoicePrivacy } from "./VoicePrivacy";
 
 /**
  * Optional check of the microphone and camera before joining. Both are off until the person presses
@@ -82,10 +84,17 @@ export function DevicePreview({ media }: { media: MediaDevicesApi }) {
         )}
       </div>
 
-      <p className="border-t-[3px] border-line pt-3 text-xs leading-relaxed text-mute">
-        Codrill does not record or store your voice or video. Your camera is shown only to you. When you talk, your browser&apos;s own speech recognition turns your
-        voice into text, and in some browsers that service may process audio. Only the text reaches the interviewer.
-      </p>
+      <div className="flex flex-col gap-2 border-t-[3px] border-line pt-3">
+        <h3 className="font-display text-xs font-bold uppercase tracking-widest text-amber">Interviewer voice</h3>
+        <p className="text-xs leading-relaxed text-mute">
+          The default voice is fine. If your computer can run it, <b className="text-paper">Better voice</b> is a more human-sounding open-source voice that runs on your own device (one-time download, about 330 MB).
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <BetterVoice />
+        </div>
+      </div>
+
+      <VoicePrivacy compact />
     </section>
   );
 }

@@ -81,7 +81,7 @@ export interface ControlBarProps {
 export function ControlBar(p: ControlBarProps) {
   return (
     <nav aria-label="Interview controls" className="flex flex-wrap items-center justify-center gap-1.5 border-t-[3px] border-line bg-ink px-2 py-2 sm:gap-2 sm:px-3">
-      <Btn icon={p.micOn ? <MicIcon /> : <MicOffIcon />} label={p.micWaiting ? "Waiting..." : p.micOn ? "Mute" : "Unmute"} pressed={p.micOn} onClick={p.onMic} title={p.micOn ? "Turn your microphone off" : "Turn your microphone on"} disabled={p.ended} />
+      <Btn icon={p.micOn ? <MicIcon /> : <MicOffIcon />} label={p.micWaiting ? "Waiting..." : p.micOn ? "Mute" : "Unmute"} pressed={p.micOn} onClick={p.onMic} title={p.micOn ? "Mute your microphone. Anything you had not finished saying is not sent." : "Turn your microphone on"} disabled={p.ended} />
       <Btn icon={p.camOn ? <VideoIcon /> : <VideoOffIcon />} label={p.camWaiting ? "Waiting..." : p.camOn ? "Stop video" : "Start video"} pressed={p.camOn} onClick={p.onCam} title={p.camOn ? "Turn your camera off" : "Turn your camera on. It is only shown to you."} disabled={p.ended} />
       <Btn
         icon={<ShareIcon />}

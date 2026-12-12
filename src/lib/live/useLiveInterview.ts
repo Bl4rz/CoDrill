@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, postJson } from "@/lib/api-client";
 import { useInterviewerVoice } from "@/lib/useInterviewerVoice";
-import { useSpeechRecognition } from "@/lib/useSpeechRecognition";
+import { useVoiceLoop } from "@/lib/voice/useVoiceLoop";
 import { getProblem } from "./problems";
 import { PythonRunner, type RunnerStatus } from "./pyRunner";
 import { endsAt, saveSession } from "./storage";
@@ -60,7 +60,6 @@ export function useLiveInterview(initial: LiveSession) {
   const ended = session.status === "ended";
 
   const media = useMediaDevices();
-  const speech = useSpeechRecognition();
   const voice = useInterviewerVoice();
   const online = useOnline();
   const now = useNow(1000);
@@ -103,20 +102,53 @@ export function useLiveInterview(initial: LiveSession) {
     [commit],
   );
 
-  // ---------------------------------------------------------------- talking to the interviewer
-  const speakReply = useCallback(
+  // ---------------------------------------------------------------- the voice loop
+  const sendCandidateRef = useRef<(text: string, via: "voice" | "chat") => void>(() => {});
+  // What the person said aloud becomes a chat message and a request to the interviewer, exactly like typing.
+  const answerAloud = useCallback(
     (text: string) => {
-      setSpokenLine({ speaker: "interviewer", text });
-      if (captionTimer.current) clearTimeout(captionTimer.current);
-      captionTimer.current = setTimeout(() => setSpokenLine((c) => (c?.speaker === "interviewer" ? null : c)), Math.max(5000, text.length * 70));
-      voice.say(text);
+      setSpokenLine({ speaker: "you", text });
+      sendCandidateRef.current(text, "voice");
     },
-    [voice],
+    [],
   );
+  const loop = useVoiceLoop({
+    micOn: media.mic.state === "on",
+    micLost: media.mic.failure === "disconnected",
+    ended,
+    silenceMs: silenceBeforeSendingMs(engine.phase),
+    voice,
+    onAnswer: answerAloud,
+  });
+  const loopRef = useRef(loop);
+  useEffect(() => {
+    loopRef.current = loop;
+  });
+
+  // ---------------------------------------------------------------- talking to the interviewer
+  const speakReply = useCallback((text: string) => {
+    setSpokenLine({ speaker: "interviewer", text });
+    if (captionTimer.current) clearTimeout(captionTimer.current);
+    // Subtitles stay up for as long as the voice is speaking; they are cleared shortly after it stops (see below),
+    // or after a while if there is no voice.
+    captionTimer.current = setTimeout(() => setSpokenLine((c) => (c?.speaker === "interviewer" ? null : c)), Math.max(8000, text.length * 90));
+    loopRef.current.say(text);
+  }, []);
   const speakRef = useRef(speakReply);
   useEffect(() => {
     speakRef.current = speakReply;
   }, [speakReply]);
+
+  // Once the interviewer finishes speaking, leave the subtitle up a few seconds, then clear it.
+  const speakingNow = voice.tts.isSpeaking;
+  const wasSpeakingRef = useRef(false);
+  useEffect(() => {
+    if (wasSpeakingRef.current && !speakingNow) {
+      if (captionTimer.current) clearTimeout(captionTimer.current);
+      captionTimer.current = setTimeout(() => setSpokenLine((c) => (c?.speaker === "interviewer" ? null : c)), 4000);
+    }
+    wasSpeakingRef.current = speakingNow;
+  }, [speakingNow]);
 
   const runTurn = useCallback(
     async (pending: Pending) => {
@@ -242,10 +274,14 @@ export function useLiveInterview(initial: LiveSession) {
         messages: [...s.messages, { id: uid(), speaker: "candidate", text: clean, at: Date.now(), via }],
         engine: { ...noteExperience(s.engine!, clean), lastActivityAt: Date.now() },
       }));
+      if (via === "chat") loopRef.current.typed();
       dispatch({ type: "candidate_response", via }, { text: clean });
     },
     [commit, dispatch],
   );
+  useEffect(() => {
+    sendCandidateRef.current = sendCandidate;
+  }, [sendCandidate]);
 
   /** "I've finished explaining": hand the interviewer the whole explanation to examine. */
   const submitExplanation = useCallback(() => {
@@ -292,57 +328,14 @@ export function useLiveInterview(initial: LiveSession) {
     dispatch({ type: "followup" });
   }, [dispatch, touch]);
 
-  // ---------------------------------------------------------------- voice input
+  // ---------------------------------------------------------------- the microphone switch
   const micOn = media.mic.state === "on";
-  const speaking = voice.tts.isSpeaking;
-  const sendCandidateRef = useRef(sendCandidate);
-  useEffect(() => {
-    sendCandidateRef.current = sendCandidate;
-  }, [sendCandidate]);
-
-  // While the interviewer is talking, stop listening, so it doesn't hear itself. Resume after.
-  useEffect(() => {
-    if (!micOn || !speech.isSupported || ended) {
-      speech.stop();
-      return;
-    }
-    if (speaking) {
-      speech.stop();
-      return;
-    }
-    const t = setTimeout(() => speech.start(), 450);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- start/stop are stable
-  }, [micOn, speaking, speech.isSupported, ended]);
-
-  // What the browser heard becomes a caption right away, and a message once they have really finished. How long
-  // that takes depends on the phase: a plan or a complexity answer comes in long stretches with pauses to think.
-  const heard = speech.transcript;
-  const waitMs = silenceBeforeSendingMs(engine.phase);
-  useEffect(() => {
-    if (!micOn || !heard.trim()) return;
-    const t = setTimeout(() => {
-      const text = heard.trim();
-      if (text.length < 3) return;
-      speech.stop();
-      setSpokenLine({ speaker: "you", text });
-      sendCandidateRef.current(text, "voice");
-      setTimeout(() => speech.start(), 500);
-    }, waitMs);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- depends on the transcript and the wait only
-  }, [heard, micOn, waitMs]);
-
-  const caption: CaptionLine | null = micOn && heard.trim() ? { speaker: "you", text: heard, interim: true } : spokenLine;
-
   const toggleMic = useCallback(async () => {
-    if (media.mic.state === "on") {
-      media.disableMic();
-      speech.stop();
-    } else {
-      await media.enableMic();
-    }
-  }, [media, speech]);
+    if (media.mic.state === "on") media.disableMic();
+    else await media.enableMic();
+  }, [media]);
+
+  const caption: CaptionLine | null = loop.view.interim ? { speaker: "you", text: loop.view.interim, interim: true } : spokenLine;
 
   // ---------------------------------------------------------------- code and running it
   useEffect(() => {
@@ -523,7 +516,7 @@ export function useLiveInterview(initial: LiveSession) {
 
   const endInterview = useCallback(() => {
     media.stopAll();
-    speech.stop();
+    loopRef.current.interrupt();
     voice.tts.cancel();
     if (retryTimer.current) clearTimeout(retryTimer.current);
     queue.current = [];
@@ -546,6 +539,7 @@ export function useLiveInterview(initial: LiveSession) {
   }, [initial, loadFeedback]);
 
   // ---------------------------------------------------------------- what the tiles show
+  const speaking = voice.tts.isSpeaking;
   const interviewerState: InterviewerState = speaking ? "speaking" : thinking ? "thinking" : micOn ? "listening" : "idle";
   const expression: Expression = thinking
     ? "thinking"
@@ -563,7 +557,7 @@ export function useLiveInterview(initial: LiveSession) {
     phase,
     ended,
     media,
-    speech,
+    voiceLoop: loop,
     voice,
     online,
     remainingMs,

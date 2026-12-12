@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ChatMessage, InterviewMode } from "@/lib/live/types";
 import type { InterviewPhase } from "@/lib/live/engine/phases";
 import { isVisualId, VISUALS, type VisualId } from "@/lib/live/engine/visuals";
+import type { ReactNode } from "react";
 import { BulbIcon, RefreshIcon, SendIcon } from "./icons";
 
 const MAX_CHARS = 1500;
@@ -32,6 +33,7 @@ export function ChatPanel({
   thinking,
   disabled,
   assist,
+  talk,
   issue,
   onSend,
 }: {
@@ -40,6 +42,8 @@ export function ChatPanel({
   disabled: boolean;
   /** Help controls. They differ by mode (a realistic interview has no explain or example) and by phase. */
   assist: Assist;
+  /** The push-to-talk bar, shown above the text box. Typing always works without it. */
+  talk?: ReactNode;
   /** Set when the last request to the interviewer failed */
   issue: { message: string; onRetry: () => void } | null;
   onSend: (text: string) => void;
@@ -137,6 +141,8 @@ export function ChatPanel({
         )}
         <div ref={end} />
       </div>
+
+      {talk}
 
       <form onSubmit={submit} className="flex gap-2 border-t-[3px] border-line p-2">
         <label className="sr-only" htmlFor="live-chat-input">

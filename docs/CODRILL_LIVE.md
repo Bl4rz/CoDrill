@@ -108,3 +108,34 @@ The interviewer is a state machine plus a model. The rules decide *what is allow
 - Only Groq was tested against a real service. The OpenAI-compatible adapter was tested against a local mock server and the Anthropic adapter against a fake client.
 - The claim and spoiler guards are heuristics.
 - Real mic, camera, speech recognition and iOS Safari have not been tested.
+
+
+## Voice (Live 7)
+
+Low-cost by design: nothing here needs a paid voice service.
+
+**Speech to text** goes through one interface, `SttProvider` (`src/lib/voice/types.ts`): `start`, `stop` (let the last phrase finish), `abort`, `dispose`, and events for interim text, final text, start, end and error. The browser's recognizer (`browserStt.ts`) is the only provider today. To add a streaming service or a real-time voice service, write a function with the `SttFactory` signature, return it from `pickProvider` in `stt.ts`, and update `VoicePrivacy.tsx` first, because audio would then go to that service.
+
+**Turn-taking** is `turnController.ts`, a plain class with no React or browser calls, tested with a fake recognizer and a fake clock (`tests/live/voice-turn.test.ts`). Its rules:
+- *Push-to-talk (default).* Hold the button to talk and release to send. A quick tap latches listening on and a second tap sends, for touch and keyboard users. Enter on the focused button is a tap. A latched turn that hears nothing ends itself after 15 s.
+- *Hands-free (optional).* Only offered on desktop Chrome and Edge (`support.ts`), where continuous recognition is dependable. The interviewer waits for a pause before treating an answer as finished. The pause comes from the interview phase (longer in approach and complexity) and is stretched when the last word is "and", "because", "so"...
+- *Finished phrases only.* An unfinished (interim) phrase is shown as a subtitle but never sent as an answer. The one exception is push-to-talk when the person releases: they have said they are done.
+- *Duplicates.* A result delivered twice, replayed under a new id, or replayed with a few extra words is one phrase.
+- *Never hearing itself.* The microphone is closed while the interviewer speaks and, in hands-free mode, for 0.7 s after. For 3.5 s after it stops, a phrase that repeats the interviewer's words (80 percent overlap, four words or more) is dropped. A short answer such as "yes" is never judged. Push-to-talk opens the microphone straight away: a press is a deliberate decision to speak.
+- *Interrupt.* A "Stop talking" button on the interviewer tile, pressing talk while it speaks, or typing, all cut the voice at once. Its words stay in the chat.
+- *The interviewer does not talk over you.* If you are mid-answer when its reply arrives, the reply goes to the chat and is not spoken. Voice settings has Repeat.
+- *Mute.* Turning the microphone off stops recognition, releases the device, and discards anything not yet sent (and says so).
+- *Failures never trap you.* Blocked permission, no device, an unplugged device (the track ends), two network errors, a recognizer that keeps stopping, an unsupported browser: each says why and how to fix it, and the interview continues by typing. Turning the microphone off and on again is the retry.
+- *Ending.* Ending the interview aborts recognition, cancels speech, stops every track and ignores anything that arrives afterwards.
+
+**Interviewer voice.** Order of preference is unchanged: the on-device **Better voice** (Kokoro, open source, WebGPU, about 330 MB, opt-in) when enabled, then the server voice, then the browser's voice. New: a speed setting (0.7x to 1.5x, saved on the device) applied to all three; pauses between sentences in Better voice (longer after a question); and `prepareForSpeech` rewrites text for the ear ("O(n log n)" becomes "O of n log n", `two_sum` becomes "two sum", "7/7" becomes "seven of seven") while the chat and subtitles keep the original. Better voice is offered in the lobby and in voice settings. If the server voice fails while a line is being spoken, the line is said again with the browser voice instead of being lost.
+
+**Subtitles** show what the interviewer is saying (up to 4 s after it stops) and what you are saying, live. They are line level, not word-synchronised.
+
+**Privacy.** `VoicePrivacy.tsx` (lobby and voice settings) says what stays on the device and what is sent where. In short: camera video is shown only to you; Codrill never receives microphone audio; the browser's own recognizer sends audio to its vendor (Google, Microsoft or Apple); the text of what you say or type goes to Codrill's server and its AI provider, and the server does not save it; the server voice receives only the interviewer's words. A test fails the build if the voice or media code gains `MediaRecorder`, file or canvas capture, or an upload.
+
+**Fairness.** `src/lib/live/fairness.ts` is one rule used by both the interviewer and the feedback prompt: never infer or score accent, voice, speaking speed, looks, emotion, eye contact, age, gender, ethnicity or personality; treat odd transcription as a recognizer error; give typists exactly the same interview.
+
+**Tested.** 39 controller unit tests, 27 provider/utility tests, and a 67-check browser suite (stubbed recognizer, microphone and synthesizer): push-to-talk, hands-free, duplicates, echo, interrupt, mute, text-only completion, permission denied, unsupported browser, unplugged device, recognizer errors, speed, camera, privacy, and teardown.
+
+**Not tested here.** A real microphone and the real Web Speech service (so accuracy, accents, and iOS Safari are unverified), and the Kokoro changes (speed, sentence pauses), because the test browser has no WebGPU. Hands-free is gated by user agent, which is a heuristic.

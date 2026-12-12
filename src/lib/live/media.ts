@@ -1,7 +1,7 @@
 // Plain-language messages for camera and microphone failures. Pure, so it can be tested without
 // a browser: getUserMedia fails in many different ways and each needs a different instruction.
 export type DeviceKind = "microphone" | "camera";
-export type DeviceFailure = "blocked" | "missing" | "busy" | "insecure" | "unsupported" | "error";
+export type DeviceFailure = "blocked" | "missing" | "busy" | "disconnected" | "insecure" | "unsupported" | "error";
 
 export function classifyMediaError(err: unknown): DeviceFailure {
   const name = err instanceof DOMException || (err && typeof err === "object" && "name" in err) ? String((err as { name: unknown }).name) : "";
@@ -32,6 +32,8 @@ export function describeFailure(kind: DeviceKind, failure: DeviceFailure): strin
       return `No ${noun} was found on this device. Plug one in and try again, or continue without it.`;
     case "busy":
       return `The ${noun} is being used by another app or tab. Close that, then try again.`;
+    case "disconnected":
+      return `Your ${noun} was disconnected. You can keep going by typing in the chat. Plug it back in and turn the ${noun} on again to use it.`;
     case "insecure":
       return `The ${noun} only works on a secure (https) page.`;
     case "unsupported":

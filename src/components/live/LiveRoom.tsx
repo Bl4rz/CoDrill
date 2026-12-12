@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Logo } from "@/components/Logo";
 import { PixelLink } from "@/components/pixel/PixelButton";
-import { VoiceControls } from "@/components/interview/VoiceControls";
+import { TalkBar } from "./TalkBar";
+import { VoicePanel } from "./VoicePanel";
 import { clearSession, loadSession } from "@/lib/live/storage";
 import { useFullscreen, useMediaQuery } from "@/lib/live/hooks";
 import { matchedTerms } from "@/lib/live/job";
@@ -95,9 +96,9 @@ function LiveRoom({ initial }: { initial: LiveSession }) {
 
   const interviewerTile = (
     <div className="relative">
-      <InterviewerTile state={live.interviewerState} expression={live.expression} compact={!desktop} />
+      <InterviewerTile state={live.interviewerState} expression={live.expression} compact={!desktop} onInterrupt={live.voiceLoop.interrupt} />
       <div className={`absolute right-2 top-2 ${desktop ? "w-[34%] min-w-[96px] max-w-[160px]" : "w-[96px]"}`}>
-        <SelfTile stream={media.videoStream} cam={media.cam} mic={media.mic} level={media.level} compact={!desktop} />
+        <SelfTile stream={media.videoStream} cam={media.cam} mic={media.mic} level={media.level} status={live.voiceLoop.view.phase === "listening" || live.voiceLoop.view.phase === "hearing" ? live.voiceLoop.view.phase : null} compact={!desktop} />
       </div>
     </div>
   );
@@ -120,6 +121,15 @@ function LiveRoom({ initial }: { initial: LiveSession }) {
         onNextQuestion: live.askNextQuestion,
         onShowVisual: live.openVisual,
       }}
+      talk={
+        <TalkBar
+          loop={live.voiceLoop}
+          micOn={media.mic.state === "on"}
+          micWaiting={media.mic.state === "requesting"}
+          onEnableMic={() => void live.toggleMic()}
+          disabled={false}
+        />
+      }
       issue={live.issue ? { message: live.issue, onRetry: live.retryNow } : null}
       onSend={(text) => live.sendCandidate(text, "chat")}
     />
@@ -357,16 +367,6 @@ function Banners({ live, timeUp }: { live: LiveInterview; timeUp: boolean }) {
           {live.media.cam.message}
         </p>
       )}
-      {live.media.mic.state === "on" && !live.speech.isSupported && (
-        <p role="status" className="bg-ink-3 px-3 py-1.5 text-center text-sm text-mute">
-          Your microphone works, but this browser can&apos;t turn speech into text. Use the chat to answer, or try Chrome or Edge.
-        </p>
-      )}
-      {live.speech.error && live.media.mic.state === "on" && (
-        <p role="alert" className="bg-ink-3 px-3 py-1.5 text-center text-sm text-red">
-          {live.speech.error}
-        </p>
-      )}
     </div>
   );
 }
@@ -386,9 +386,8 @@ function VoiceMenu({ live, onClose }: { live: LiveInterview; onClose: () => void
     };
   }, [onClose]);
   return (
-    <div ref={ref} role="dialog" aria-label="Interviewer voice" className="absolute bottom-full left-1/2 z-30 mb-2 w-[min(92vw,32rem)] -translate-x-1/2 border-[3px] border-line bg-ink-2 p-3">
-      <p className="mb-2 text-sm text-mute">The interviewer&apos;s voice. Nothing you say is recorded by Codrill.</p>
-      <VoiceControls voice={live.voice} />
+    <div ref={ref} role="dialog" aria-label="Voice settings" className="absolute bottom-full left-1/2 z-30 mb-2 w-[min(94vw,34rem)] -translate-x-1/2 border-[3px] border-line bg-ink-2 p-3">
+      <VoicePanel loop={live.voiceLoop} voice={live.voice} />
     </div>
   );
 }
