@@ -118,6 +118,9 @@ export interface RunResult {
   at: number;
 }
 
+import type { EngineState } from "./engine/state";
+import type { Facts } from "./engine/facts";
+
 export type Speaker = "interviewer" | "candidate" | "system";
 
 export interface ChatMessage {
@@ -127,6 +130,8 @@ export interface ChatMessage {
   at: number;
   /** How a candidate message was entered */
   via?: "voice" | "chat";
+  /** An interviewer message may offer a visual demonstration from the closed list in engine/visuals.ts */
+  visualId?: string;
 }
 
 /** What the interviewer is allowed to know about the editor. Only exists while the workspace is shared. */
@@ -156,8 +161,12 @@ export interface LiveSession {
   startedAt: number;
   /** Which hints have been given, by index in the problem's hint list */
   hintsUsed: number[];
-  /** How many of the job's discussion questions the interviewer has asked so far */
+  /** How many of the job's discussion questions the interviewer has asked so far (older sessions; the engine tracks this now) */
   questionsAsked?: number;
+  /** The interview engine's state: phase, hint level, memory, assessment notes. Absent in sessions saved before it existed. */
+  engine?: EngineState;
+  /** What the system has verified about the candidate's runs. Absent in older sessions. */
+  facts?: Facts;
   messages: ChatMessage[];
   code: string;
   sharing: boolean;

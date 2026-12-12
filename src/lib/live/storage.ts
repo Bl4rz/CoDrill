@@ -3,6 +3,8 @@
 // connection doesn't lose it. It is never sent anywhere by this module, and it contains no audio
 // or video: Codrill does not record either. Sharing the workspace is NOT restored on reload;
 // the player has to turn it on again.
+import { emptyFacts } from "./engine/facts";
+import { initialEngine } from "./engine/state";
 import type { LiveProblem, LiveSession, LiveSettings } from "./types";
 
 export const SESSION_KEY = "codrill:live:session:v1";
@@ -41,6 +43,8 @@ export function newSession(settings: LiveSettings, problem: LiveProblem, now = D
     status: "active",
     endedAt: null,
     updatedAt: now,
+    engine: initialEngine(now),
+    facts: emptyFacts(),
   };
 }
 

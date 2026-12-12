@@ -1,36 +1,40 @@
 "use client";
 
-// The brain of the interview room. It owns the conversation with the AI interviewer, the
-// candidate's voice input, running code, the workspace-sharing rules, the clock and saving, and
-// hands the layout a plain set of state and actions. Layout lives in components/live/LiveRoom.tsx.
+// The brain of the interview room, browser side. It owns the interview engine's state and decides which
+// things that happen are worth asking the AI about. Typing, thinking, a plain Run and a failing test run
+// are not; a finished answer, a first full pass, a request for help, a phase change and the clock are.
+// The pure rules live in lib/live/engine; this file only connects them to the screen and the network.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, postJson } from "@/lib/api-client";
 import { useInterviewerVoice } from "@/lib/useInterviewerVoice";
 import { useSpeechRecognition } from "@/lib/useSpeechRecognition";
 import { getProblem } from "./problems";
 import { PythonRunner, type RunnerStatus } from "./pyRunner";
-import { summarizeChanges } from "./prompt";
 import { endsAt, saveSession } from "./storage";
 import { useMediaDevices } from "./useMediaDevices";
 import { useNow, useOnline } from "./hooks";
-import type { TurnEvent } from "./schemas";
+import { applyLocalEvent, applyTurnResult, buildTurnRequest, hydrateSession, noteExperience, policyContextFor, type ClientTurnResult } from "./engine/client";
+import type { EngineEvent, HelpKind } from "./engine/events";
+import { recordRun, type Facts } from "./engine/facts";
+import { defaultNext, phaseIndex, type InterviewPhase } from "./engine/phases";
+import { idleCheckInDue, shouldCallModel, silenceBeforeSendingMs, timePolicy } from "./engine/policy";
+import { enterPhase } from "./engine/state";
+import type { VisualId } from "./engine/visuals";
 import type { LiveFeedback } from "./schemas";
-import type { ChatMessage, LiveProblem, LiveSession, RunResult, Speaker, Stroke, WorkspaceSnapshot } from "./types";
+import type { ChatMessage, LiveProblem, LiveSession, RunResult, Speaker, Stroke } from "./types";
 import type { CaptionLine, InterviewerState } from "@/components/live/Tiles";
 import type { Expression } from "@/components/pixel/Mascot";
 
-const TRANSCRIPT_LIMIT = 24;
-/** After this much quiet, what the browser heard is sent to the interviewer as one message. */
-const SILENCE_MS = 1800;
 const RETRY_DELAYS = [4000, 8000, 16000];
-const RUN_REACTION_GAP_MS = 30_000;
 const SAVE_DEBOUNCE_MS = 400;
+const IDLE_CHECK_EVERY_MS = 20_000;
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 interface Pending {
-  event: TurnEvent;
-  message?: string;
+  event: EngineEvent;
+  text?: string;
+  idleSeconds?: number;
 }
 
 export type FeedbackState =
@@ -39,25 +43,19 @@ export type FeedbackState =
   | { status: "ready"; data: LiveFeedback }
   | { status: "error"; message: string };
 
-function failureList(problem: LiveProblem, result: RunResult) {
-  return result.tests
-    .filter((t) => !t.passed)
-    .slice(0, 5)
-    .map((t) => {
-      const test = problem.tests[t.index];
-      return {
-        index: t.index,
-        args: JSON.stringify(test?.args ?? []).slice(0, 400),
-        expected: JSON.stringify(test?.expected ?? null).slice(0, 400),
-        actual: t.actual ? t.actual.slice(0, 400) : null,
-        error: t.error ? t.error.slice(0, 600) : null,
-      };
-    });
-}
-
 export function useLiveInterview(initial: LiveSession) {
-  const [session, setSession] = useState<LiveSession>(initial);
+  const [session, setSession] = useState<LiveSession>(() => hydrateSession(initial));
+  const sessionRef = useRef(session);
+  /** Every change to the session goes through here, so the ref and the screen never disagree. */
+  const commit = useCallback((fn: (s: LiveSession) => LiveSession) => {
+    const next = fn(sessionRef.current);
+    sessionRef.current = next;
+    setSession(next);
+  }, []);
+
   const problem = getProblem(session.problemId) as LiveProblem;
+  const engine = session.engine!;
+  const facts = session.facts!;
   const ended = session.status === "ended";
 
   const media = useMediaDevices();
@@ -72,68 +70,39 @@ export function useLiveInterview(initial: LiveSession) {
   const [runnerMessage, setRunnerMessage] = useState<string | null>(null);
   const [running, setRunning] = useState<"script" | "tests" | null>(null);
   const [lastResult, setLastResult] = useState<RunResult | null>(null);
-  const lastResultRef = useRef<RunResult | null>(null);
 
   // ---- conversation
   const [thinking, setThinking] = useState(false);
   const [issue, setIssue] = useState<string | null>(null);
-  // The interviewer's latest line, or what the candidate last said. What is being heard right now
-  // (interim speech) is layered on top of this when the caption is read, below.
+  // The interviewer's latest line, or what the candidate last said. What is being heard right now (interim
+  // speech) is layered on top of this when the caption is read below.
   const [spokenLine, setSpokenLine] = useState<CaptionLine | null>(null);
   const [captionsOn, setCaptionsOn] = useState(true);
   const [saveFailed, setSaveFailed] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackState>({ status: "idle" });
-
-  const sessionRef = useRef(session);
-  useEffect(() => {
-    sessionRef.current = session;
-  }, [session]);
+  const [visualOpen, setVisualOpen] = useState<VisualId | null>(null);
 
   const inflight = useRef(false);
   const queue = useRef<Pending[]>([]);
   const failed = useRef<Pending | null>(null);
   const retryCount = useRef(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sendRef = useRef<(p: Pending) => void>(() => {});
   const lastSeenCode = useRef<string | null>(null);
-  const lastReactionAt = useRef(0);
   const started = useRef(false);
   const captionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const forcedHandled = useRef<Set<string>>(new Set());
 
-  const update = useCallback((fn: (s: LiveSession) => LiveSession) => setSession((s) => fn(s)), []);
+  const touch = useCallback(() => commit((s) => ({ ...s, engine: { ...s.engine!, lastActivityAt: Date.now() } })), [commit]);
 
   const addMessage = useCallback(
     (speaker: Speaker, text: string, via?: ChatMessage["via"]) => {
-      update((s) => ({ ...s, messages: [...s.messages, { id: uid(), speaker, text, at: Date.now(), via }] }));
+      commit((s) => ({ ...s, messages: [...s.messages, { id: uid(), speaker, text, at: Date.now(), via }] }));
     },
-    [update],
+    [commit],
   );
 
-  // ---------------------------------------------------------------- the interviewer
-  const workspaceSnapshot = useCallback((): WorkspaceSnapshot | null => {
-    const s = sessionRef.current;
-    if (!s.sharing) return null; // nothing leaves the editor unless the candidate shared it
-    const result = lastResultRef.current;
-    const p = getProblem(s.problemId) as LiveProblem;
-    const snapshot: WorkspaceSnapshot = {
-      language: s.settings.language,
-      code: s.code.slice(0, 8000),
-      changes: summarizeChanges(lastSeenCode.current, s.code),
-      lastRun: result
-        ? {
-            kind: result.kind,
-            passed: result.tests.filter((t) => t.passed).length,
-            total: result.kind === "tests" ? p.tests.length : 0,
-            error: result.error ? result.error.slice(0, 2000) : null,
-            stdout: result.stdout.slice(0, 2000),
-            timedOut: result.timedOut,
-            failures: failureList(p, result),
-          }
-        : null,
-    };
-    lastSeenCode.current = s.code;
-    return snapshot;
-  }, []);
-
+  // ---------------------------------------------------------------- talking to the interviewer
   const speakReply = useCallback(
     (text: string) => {
       setSpokenLine({ speaker: "interviewer", text });
@@ -148,52 +117,46 @@ export function useLiveInterview(initial: LiveSession) {
     speakRef.current = speakReply;
   }, [speakReply]);
 
-  const sendRef = useRef<(p: Pending) => void>(() => {});
-  const questionPending = useRef(false);
-
   const runTurn = useCallback(
     async (pending: Pending) => {
       inflight.current = true;
       setThinking(true);
       setIssue(null);
-      const s = sessionRef.current;
-      // The latest candidate message travels as `message`, so leave it out of the history.
-      let willRetry = false;
-      let history = s.messages;
-      if (pending.event === "message" && history.length && history[history.length - 1].speaker === "candidate") history = history.slice(0, -1);
+      const t = Date.now();
+      const { request, seenCode } = buildTurnRequest({
+        session: sessionRef.current,
+        event: pending.event,
+        message: pending.text,
+        code: sessionRef.current.code,
+        lastSeenCode: lastSeenCode.current,
+        now: t,
+        idleSeconds: pending.idleSeconds,
+      });
       try {
-        const data = await postJson<{ reply: string; hintIndex: number | null }>("/api/live/turn", {
-          settings: s.settings,
-          problemId: s.problemId,
-          event: pending.event,
-          message: pending.message,
-          transcript: history.slice(-TRANSCRIPT_LIMIT).map((m) => ({ speaker: m.speaker, text: m.text.slice(0, 1500) })),
-          hintsUsed: s.hintsUsed,
-          questionIndex: s.questionsAsked ?? 0,
-          elapsedSeconds: Math.max(0, Math.round((Date.now() - s.startedAt) / 1000)),
-          workspace: workspaceSnapshot(),
-        });
+        const data = await postJson<ClientTurnResult>("/api/live/turn", request);
+        lastSeenCode.current = seenCode;
         retryCount.current = 0;
         failed.current = null;
-        update((cur) => ({
+        commit((cur) => ({
           ...cur,
-          messages: [...cur.messages, { id: uid(), speaker: "interviewer", text: data.reply, at: Date.now() }],
-          hintsUsed: data.hintIndex !== null && data.hintIndex !== undefined && !cur.hintsUsed.includes(data.hintIndex) ? [...cur.hintsUsed, data.hintIndex] : cur.hintsUsed,
-          questionsAsked: pending.event === "question" ? (cur.questionsAsked ?? 0) + 1 : cur.questionsAsked,
+          messages: [...cur.messages, { id: uid(), speaker: "interviewer", text: data.message, at: Date.now(), visualId: data.visualId ?? undefined }],
+          engine: { ...applyTurnResult(cur.engine!, data, Date.now()), lastCheckInAt: pending.event.type === "idle_checkin" ? Date.now() : cur.engine!.lastCheckInAt },
         }));
-        speakRef.current(data.reply);
+        speakRef.current(data.message);
+        if (data.visualId) setVisualOpen(data.visualId as VisualId);
       } catch (err) {
         failed.current = pending;
         const limited = err instanceof ApiError && (err.reason === "daily_limit" || err.reason === "capacity");
+        const turnLimit = err instanceof ApiError && err.reason === "turn_limit";
         const clientError = err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 429;
         if (limited) {
           // The full-screen "come back tomorrow" message explains it. Retrying would only waste time.
           failed.current = null;
-        } else if (clientError) {
-          setIssue(err.message);
+        } else if (turnLimit || clientError) {
+          failed.current = null;
+          setIssue((err as ApiError).message);
         } else if (retryCount.current < RETRY_DELAYS.length) {
           setIssue("Couldn't reach the interviewer. Your work is saved. Retrying...");
-          willRetry = true;
           retryTimer.current = setTimeout(() => {
             if (failed.current) sendRef.current(failed.current);
           }, RETRY_DELAYS[retryCount.current++]);
@@ -201,23 +164,22 @@ export function useLiveInterview(initial: LiveSession) {
           setIssue("Couldn't reach the interviewer.");
         }
       } finally {
-        // A question that is waiting to be retried stays "pending", so a second one is not asked on top of it.
-        if (pending.event === "question" && !willRetry) questionPending.current = false;
         inflight.current = false;
         const next = queue.current.shift();
         if (next) sendRef.current(next);
         else setThinking(false);
       }
     },
-    [update, workspaceSnapshot],
+    [commit],
   );
 
   const send = useCallback(
     async (pending: Pending) => {
       if (retryTimer.current) clearTimeout(retryTimer.current);
       if (inflight.current) {
-        // One request at a time. Several candidate messages in a row collapse into the latest.
-        queue.current = queue.current.filter((p) => p.event !== pending.event || pending.event !== "message");
+        // One request at a time. If several answers pile up, only the newest one is kept: it carries the
+        // others in its recent messages, and the interviewer should answer the latest thing said.
+        queue.current = queue.current.filter((p) => p.event.type !== pending.event.type || pending.event.type !== "candidate_response");
         queue.current.push(pending);
         return;
       }
@@ -225,10 +187,27 @@ export function useLiveInterview(initial: LiveSession) {
     },
     [runTurn],
   );
-
   useEffect(() => {
     sendRef.current = (p) => void send(p);
   }, [send]);
+
+  /**
+   * The one way anything reaches the interviewer. Applies what needs no model (a test run puts you in the
+   * testing phase), asks the policy whether this event deserves a request, and only then sends it.
+   * `previous` is the facts from before this event, which the policy compares with.
+   */
+  const dispatch = useCallback(
+    (event: EngineEvent, opts: { text?: string; previous?: Facts; idleSeconds?: number } = {}) => {
+      const t = Date.now();
+      const before = opts.previous ?? sessionRef.current.facts!;
+      commit((s) => applyLocalEvent(s, event, t));
+      const gate = shouldCallModel(event, policyContextFor(sessionRef.current, t), before);
+      if (!gate.call) return false;
+      void send({ event, text: opts.text, idleSeconds: opts.idleSeconds });
+      return true;
+    },
+    [commit, send],
+  );
 
   const retryNow = useCallback(() => {
     const f = failed.current;
@@ -248,48 +227,69 @@ export function useLiveInterview(initial: LiveSession) {
   useEffect(() => {
     if (started.current || ended || session.messages.length > 0) return;
     started.current = true;
-    void send({ event: "start" });
+    dispatch({ type: "session_start" });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
   }, []);
 
+  // ---------------------------------------------------------------- what the candidate does
   const sendCandidate = useCallback(
-    (text: string, via: ChatMessage["via"]) => {
+    (text: string, via: "voice" | "chat") => {
       const clean = text.trim();
       if (!clean || sessionRef.current.status === "ended") return;
-      addMessage("candidate", clean, via);
-      void send({ event: "message", message: clean });
+      commit((s) => ({
+        ...s,
+        messages: [...s.messages, { id: uid(), speaker: "candidate", text: clean, at: Date.now(), via }],
+        engine: { ...noteExperience(s.engine!, clean), lastActivityAt: Date.now() },
+      }));
+      dispatch({ type: "candidate_response", via }, { text: clean });
     },
-    [addMessage, send],
+    [commit, dispatch],
   );
 
-  // ---- role-specific questions (only when the candidate added a job posting)
-  const job = session.settings.job ?? null;
-  const questionsTotal = job?.questions.length ?? 0;
-  const questionsAsked = session.questionsAsked ?? 0;
-  const questionsLeft = Math.max(0, questionsTotal - questionsAsked);
+  /** "I've finished explaining": hand the interviewer the whole explanation to examine. */
+  const submitExplanation = useCallback(() => {
+    const s = sessionRef.current;
+    if (s.status === "ended") return;
+    const since: string[] = [];
+    for (let i = s.messages.length - 1; i >= 0 && s.messages[i].speaker !== "interviewer"; i--) {
+      if (s.messages[i].speaker === "candidate") since.unshift(s.messages[i].text);
+    }
+    const text = since.join(" ").trim() || "I've finished explaining my approach.";
+    if (!since.length) addMessage("candidate", text, "chat");
+    touch();
+    dispatch({ type: "explanation_submitted" }, { text });
+  }, [addMessage, dispatch, touch]);
 
-  const askJobQuestion = useCallback(
-    (auto: boolean) => {
+  const askForHelp = useCallback(
+    (kind: HelpKind) => {
       const s = sessionRef.current;
-      const total = s.settings.job?.questions.length ?? 0;
-      if (s.status === "ended" || questionPending.current || total === 0) return;
-      const asked = s.questionsAsked ?? 0;
-      if (asked >= total || (auto && asked > 0)) return;
-      questionPending.current = true;
-      void send({ event: "question" });
+      if (s.status === "ended") return;
+      const words: Record<HelpKind, string> = {
+        hint: s.settings.mode === "learning" ? "Can I have a hint?" : "Could I get a small nudge?",
+        stuck: "I'm stuck. Could you point me in the right direction?",
+        explain: "Could you explain this to me?",
+        example: "Could you show me an example?",
+      };
+      addMessage("candidate", words[kind], "chat");
+      touch();
+      dispatch({ type: "help_requested", kind }, { text: words[kind] });
     },
-    [send],
+    [addMessage, dispatch, touch],
   );
-  const askJobQuestionRef = useRef(askJobQuestion);
-  useEffect(() => {
-    askJobQuestionRef.current = askJobQuestion;
-  }, [askJobQuestion]);
 
-  const askForHint = useCallback(() => {
-    if (sessionRef.current.status === "ended") return;
-    addMessage("candidate", sessionRef.current.settings.mode === "learning" ? "Can I have a hint?" : "I'm stuck. Could you nudge me?", "chat");
-    void send({ event: "hint" });
-  }, [addMessage, send]);
+  /** Ask to move on to the next phase. The rules decide if it is allowed yet. */
+  const moveOn = useCallback(() => {
+    const e = sessionRef.current.engine!;
+    const to = defaultNext(e.phase);
+    if (!to || sessionRef.current.status === "ended") return;
+    touch();
+    dispatch({ type: "phase_transition", to, reason: "candidate" });
+  }, [dispatch, touch]);
+
+  const askNextQuestion = useCallback(() => {
+    touch();
+    dispatch({ type: "followup" });
+  }, [dispatch, touch]);
 
   // ---------------------------------------------------------------- voice input
   const micOn = media.mic.state === "on";
@@ -314,8 +314,10 @@ export function useLiveInterview(initial: LiveSession) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- start/stop are stable
   }, [micOn, speaking, speech.isSupported, ended]);
 
-  // What the browser heard becomes a caption right away, and a message once there is a pause.
+  // What the browser heard becomes a caption right away, and a message once they have really finished. How long
+  // that takes depends on the phase: a plan or a complexity answer comes in long stretches with pauses to think.
   const heard = speech.transcript;
+  const waitMs = silenceBeforeSendingMs(engine.phase);
   useEffect(() => {
     if (!micOn || !heard.trim()) return;
     const t = setTimeout(() => {
@@ -325,10 +327,10 @@ export function useLiveInterview(initial: LiveSession) {
       setSpokenLine({ speaker: "you", text });
       sendCandidateRef.current(text, "voice");
       setTimeout(() => speech.start(), 500);
-    }, SILENCE_MS);
+    }, waitMs);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- depends on the transcript only
-  }, [heard, micOn]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- depends on the transcript and the wait only
+  }, [heard, micOn, waitMs]);
 
   const caption: CaptionLine | null = micOn && heard.trim() ? { speaker: "you", text: heard, interim: true } : spokenLine;
 
@@ -363,31 +365,24 @@ export function useLiveInterview(initial: LiveSession) {
     wasOnline.current = online;
   }, [online, runnerStatus, runner]);
 
-  const setCode = useCallback((code: string) => update((s) => ({ ...s, code })), [update]);
+  // Typing changes the code and the "last active" time locally. It never causes a request.
+  const setCode = useCallback((code: string) => commit((s) => ({ ...s, code, engine: { ...s.engine!, lastActivityAt: Date.now() } })), [commit]);
 
-  const finishRun = useCallback((result: RunResult) => {
-    lastResultRef.current = result;
-    setLastResult(result);
-  }, []);
-
-  // The first time every test passes, the interviewer moves on to the role-specific questions.
-  useEffect(() => {
-    if (!lastResult || lastResult.kind !== "tests" || !lastResult.ok) return;
-    const t = setTimeout(() => askJobQuestionRef.current(true), 2500);
-    return () => clearTimeout(t);
-  }, [lastResult]);
+  const finishRun = useCallback((result: RunResult) => setLastResult(result), []);
 
   const runScript = useCallback(async () => {
     if (running || ended) return;
     setRunning("script");
     try {
-      finishRun(await runner.runScript(sessionRef.current.code));
+      const result = await runner.runScript(sessionRef.current.code);
+      finishRun(result);
+      commit((s) => ({ ...s, facts: recordRun(s.facts!, result, problem, s.code), engine: { ...s.engine!, lastActivityAt: Date.now() } }));
     } catch (err) {
       finishRun({ kind: "script", ok: false, stdout: "", error: err instanceof Error ? err.message : "Couldn't run your code.", timedOut: false, tests: [], ms: 0, at: Date.now() });
     } finally {
       setRunning(null);
     }
-  }, [runner, running, ended, finishRun]);
+  }, [runner, running, ended, finishRun, commit, problem]);
 
   const runTests = useCallback(async () => {
     if (running || ended) return;
@@ -395,52 +390,83 @@ export function useLiveInterview(initial: LiveSession) {
     try {
       const result = await runner.runTests(sessionRef.current.code, problem.functionName, problem.tests);
       finishRun(result);
+      const before = sessionRef.current.facts!;
       const passed = result.tests.filter((t) => t.passed).length;
-      update((s) => ({ ...s, runs: [...s.runs, { at: result.at, kind: "tests", passed, total: problem.tests.length }] }));
-      // If the interviewer can see the workspace, it reacts to the result (not more than every 30 s).
-      if (sessionRef.current.sharing && Date.now() - lastReactionAt.current > RUN_REACTION_GAP_MS) {
-        lastReactionAt.current = Date.now();
-        void send({ event: "run" });
-      }
+      commit((s) => ({
+        ...s,
+        facts: recordRun(s.facts!, result, problem, s.code),
+        runs: [...s.runs, { at: result.at, kind: "tests", passed, total: problem.tests.length }],
+        engine: { ...s.engine!, lastActivityAt: Date.now() },
+      }));
+      // The engine decides whether this run is worth the interviewer's attention. Most are not.
+      dispatch({ type: "test_run" }, { previous: before });
     } catch (err) {
       finishRun({ kind: "tests", ok: false, stdout: "", error: err instanceof Error ? err.message : "Couldn't run the tests.", timedOut: false, tests: [], ms: 0, at: Date.now() });
     } finally {
       setRunning(null);
     }
-  }, [runner, running, ended, problem, finishRun, update, send]);
+  }, [runner, running, ended, problem, finishRun, commit, dispatch]);
 
   // ---------------------------------------------------------------- sharing, whiteboard, captions
   const toggleSharing = useCallback(() => {
     const on = !sessionRef.current.sharing;
     lastSeenCode.current = null;
-    update((s) => ({ ...s, sharing: on }));
+    commit((s) => ({ ...s, sharing: on }));
     addMessage(
       "system",
       on
         ? "You are sharing your code editor. The interviewer can see your code and run results. It cannot see your screen, camera or whiteboard."
         : "You stopped sharing your code editor. The interviewer can no longer see your code.",
     );
-  }, [update, addMessage]);
+  }, [commit, addMessage]);
 
-  const setStrokes = useCallback((strokes: Stroke[]) => update((s) => ({ ...s, strokes })), [update]);
+  const setStrokes = useCallback((strokes: Stroke[]) => commit((s) => ({ ...s, strokes })), [commit]);
 
-  // ---------------------------------------------------------------- the clock
-  const endMs = endsAt(session);
-  const remainingMs = ended ? 0 : endMs - now;
+  // ---------------------------------------------------------------- the clock and quiet spells
+  const remainingMs = ended ? 0 : endsAt(session) - now;
   useEffect(() => {
     if (ended) return;
-    // Past about half the time with no role question asked yet: ask one, so the discussion part is not skipped.
-    if (remainingMs <= sessionRef.current.settings.durationMinutes * 60_000 * 0.45) askJobQuestionRef.current(true);
-    const has = (text: string) => sessionRef.current.messages.some((m) => m.speaker === "system" && m.text === text);
-    if (remainingMs <= 5 * 60_000 && remainingMs > 0 && !has("About 5 minutes remain.")) {
+    const s = sessionRef.current;
+    const e = s.engine!;
+    if (remainingMs <= 5 * 60_000 && remainingMs > 0 && !e.flags.timeWarned) {
+      commit((x) => ({ ...x, engine: { ...x.engine!, flags: { ...x.engine!.flags, timeWarned: true } } }));
       addMessage("system", "About 5 minutes remain.");
-      void send({ event: "timewarn" });
+      dispatch({ type: "time_warning" });
+      return;
     }
-    if (remainingMs <= 0 && !has("Time is up.")) {
+    if (remainingMs <= 0 && !e.flags.timeUp) {
+      commit((x) => ({ ...x, engine: { ...x.engine!, flags: { ...x.engine!.flags, timeUp: true } } }));
       addMessage("system", "Time is up.");
-      void send({ event: "wrapup" });
+      dispatch({ type: "time_up" });
+      return;
     }
-  }, [remainingMs, ended, addMessage, send]);
+    // When the clock says the interview must move to a later phase (not enough time left to keep going), the
+    // interviewer should say so rather than leave the candidate working in a phase that no longer applies.
+    const forced = timePolicy(policyContextFor(s, Date.now()));
+    if (forced && phaseIndex(forced.to) > phaseIndex(e.phase) && !forcedHandled.current.has(forced.to) && !inflight.current) {
+      forcedHandled.current.add(forced.to);
+      dispatch({ type: "phase_transition", to: forced.to, reason: "time" });
+    }
+  }, [remainingMs, ended, commit, addMessage, dispatch]);
+
+  // A very long silence gets one gentle check-in. Thinking time is normal and is left alone.
+  useEffect(() => {
+    if (ended) return;
+    const id = setInterval(() => {
+      const s = sessionRef.current;
+      const e = s.engine!;
+      const t = Date.now();
+      const due = idleCheckInDue({
+        mode: s.settings.mode,
+        phase: e.phase,
+        idleMs: t - e.lastActivityAt,
+        sinceLastCheckInMs: e.lastCheckInAt === null ? null : t - e.lastCheckInAt,
+        busy: inflight.current || thinking,
+      });
+      if (due) dispatch({ type: "idle_checkin" }, { idleSeconds: Math.round((t - e.lastActivityAt) / 1000) });
+    }, IDLE_CHECK_EVERY_MS);
+    return () => clearInterval(id);
+  }, [ended, thinking, dispatch]);
 
   // ---------------------------------------------------------------- saving
   useEffect(() => {
@@ -470,20 +496,23 @@ export function useLiveInterview(initial: LiveSession) {
   const loadFeedback = useCallback(async (s: LiveSession) => {
     setFeedback({ status: "loading" });
     const p = getProblem(s.problemId) as LiveProblem;
-    const last = [...s.runs].reverse().find((r) => r.kind === "tests");
+    const e = s.engine!;
+    const f = s.facts!;
     try {
       const data = await postJson<LiveFeedback>("/api/live/feedback", {
         settings: s.settings,
         problemId: s.problemId,
-        transcript: s.messages.slice(-60).map((m) => ({ speaker: m.speaker, text: m.text.slice(0, 1500) })),
-        hintsUsed: s.hintsUsed,
-        elapsedSeconds: Math.max(0, Math.round(((s.endedAt ?? Date.now()) - s.startedAt) / 1000)),
+        transcript: s.messages.slice(-40).map((m) => ({ speaker: m.speaker, text: m.text.slice(0, 1500) })),
+        hintsUsed: Array.from({ length: e.hintLevel }, (_, i) => i),
+        elapsedSeconds: Math.max(0, Math.round(((s.endedAt ?? s.startedAt) - s.startedAt) / 1000)),
         finalCode: s.code.slice(0, 8000),
-        testsPassed: last?.passed ?? 0,
+        testsPassed: f.last?.kind === "tests" ? f.last.passed : f.bestPassed,
         testsTotal: p.tests.length,
-        runCount: s.runs.length,
-        questionsAsked: s.questionsAsked ?? 0,
+        runCount: f.testRuns + f.scriptRuns,
+        questionsAsked: e.followupsAsked,
         sharedWorkspace: s.sharing || s.messages.some((m) => m.speaker === "system" && m.text.startsWith("You are sharing")),
+        phases: [...new Set(e.history.map((h) => h.phase))],
+        observations: e.observations.slice(-16).map((o) => ({ criterion: o.criterion, rating: o.rating, evidence: o.evidence, note: o.note })),
       });
       setFeedback({ status: "ready", data });
     } catch (err) {
@@ -497,19 +526,21 @@ export function useLiveInterview(initial: LiveSession) {
     voice.tts.cancel();
     if (retryTimer.current) clearTimeout(retryTimer.current);
     queue.current = [];
-    const done: LiveSession = { ...sessionRef.current, status: "ended", endedAt: Date.now(), sharing: false };
-    setSession(done);
-    saveSession(done);
-    void loadFeedback(done);
+    commit((s) => {
+      const e = enterPhase(s.engine!, "completion", "ended", Date.now());
+      return { ...s, status: "ended", endedAt: Date.now(), sharing: false, engine: e };
+    });
+    saveSession(sessionRef.current);
+    void loadFeedback(sessionRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the hook objects are recreated every render
-  }, [loadFeedback]);
+  }, [commit, loadFeedback]);
 
   // An interview that was already over when the page loaded (a reload on the summary).
   const reloaded = useRef(false);
   useEffect(() => {
     if (!reloaded.current && initial.status === "ended") {
       reloaded.current = true;
-      void loadFeedback(initial);
+      void loadFeedback(sessionRef.current);
     }
   }, [initial, loadFeedback]);
 
@@ -521,11 +552,14 @@ export function useLiveInterview(initial: LiveSession) {
       ? "impressed"
       : "neutral";
 
-  const hintsLeft = Math.max(0, problem.hints.length - session.hintsUsed.length);
+  const phase: InterviewPhase = engine.phase;
 
   return {
     session,
     problem,
+    engine,
+    facts,
+    phase,
     ended,
     media,
     speech,
@@ -537,16 +571,20 @@ export function useLiveInterview(initial: LiveSession) {
     issue,
     retryNow,
     sendCandidate,
-    askForHint,
-    hintsLeft,
-    job,
-    questionsLeft,
-    askNextQuestion: () => askJobQuestion(false),
+    submitExplanation,
+    askForHelp,
+    moveOn,
+    askNextQuestion,
+    hintsLeft: Math.max(0, 3 - engine.hintLevel),
     caption,
     captionsOn,
     setCaptionsOn,
     interviewerState,
     expression,
+    // visuals
+    visualOpen,
+    openVisual: (id: VisualId) => setVisualOpen(id),
+    closeVisual: () => setVisualOpen(null),
     // mic
     toggleMic,
     // code

@@ -61,6 +61,8 @@ async function attemptStructuredCall<T>(
     messages: ChatCompletionMessageParam[];
     tool: StructuredTool;
     maxTokens?: number;
+    model?: string;
+    temperature?: number;
   },
   retryReminder?: string
 ): Promise<T> {
@@ -69,7 +71,7 @@ async function attemptStructuredCall<T>(
     : options.messages;
 
   const response = await groq.chat.completions.create({
-    model: MODEL,
+    model: options.model ?? MODEL,
     max_tokens: Math.max(options.maxTokens ?? 4096, 1536),
     reasoning_effort: "low",
     messages: [{ role: "system", content: options.system }, ...messages],
@@ -102,6 +104,8 @@ export async function callStructured<T>(options: {
   messages: ChatCompletionMessageParam[];
   tool: StructuredTool;
   maxTokens?: number;
+  model?: string;
+  temperature?: number;
 }): Promise<T> {
   const groq = getClient();
   const maxAttempts = 3;
@@ -132,15 +136,18 @@ export async function callChat(options: {
   system: string;
   messages: ChatCompletionMessageParam[];
   maxTokens?: number;
+  model?: string;
+  temperature?: number;
 }): Promise<string> {
   const groq = getClient();
   let lastErr: unknown;
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const response = await groq.chat.completions.create({
-        model: MODEL,
+        model: options.model ?? MODEL,
         max_tokens: (options.maxTokens ?? 600) * attempt + 600,
         reasoning_effort: "low",
+        ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
         messages: [{ role: "system", content: options.system }, ...options.messages],
       });
       const text = response.choices[0]?.message?.content?.trim();
@@ -153,7 +160,7 @@ export async function callChat(options: {
   throw new Error(lastErr ? describeGroqError(lastErr) : "The interviewer did not answer. Try again.");
 }
 
-function describeGroqError(err: unknown): string {
+export function describeGroqError(err: unknown): string {
   if (err instanceof AuthenticationError) {
     return "The Groq API key is invalid. Check GROQ_API_KEY in .env.local.";
   }

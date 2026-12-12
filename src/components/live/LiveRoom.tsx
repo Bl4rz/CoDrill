@@ -16,7 +16,9 @@ import { ConsolePanel } from "./ConsolePanel";
 import { ControlBar } from "./ControlBar";
 import { EditorPanel } from "./EditorPanel";
 import { BoardIcon, BookIcon, ChatIcon, ClockIcon, CodeIcon } from "./icons";
+import { PhaseBar } from "./PhaseBar";
 import { ProblemPanel } from "./ProblemPanel";
+import { VisualPanel } from "./Visuals";
 import { SplitPane } from "./SplitPane";
 import { Summary } from "./Summary";
 import { Captions, InterviewerTile, SelfTile } from "./Tiles";
@@ -105,12 +107,19 @@ function LiveRoom({ initial }: { initial: LiveSession }) {
       messages={session.messages}
       thinking={live.thinking}
       disabled={false}
-      hint={{
-        label: session.settings.mode === "learning" ? "Hint" : "I'm stuck",
-        remaining: live.hintsLeft,
-        onAsk: live.askForHint,
+      assist={{
+        mode: session.settings.mode,
+        phase: live.phase,
+        hintLevel: live.engine.hintLevel,
+        onHint: () => live.askForHelp("hint"),
+        onStuck: () => live.askForHelp("stuck"),
+        onExplain: () => live.askForHelp("explain"),
+        onExample: () => live.askForHelp("example"),
+        onMoveOn: live.moveOn,
+        onSubmitExplanation: live.submitExplanation,
+        onNextQuestion: live.askNextQuestion,
+        onShowVisual: live.openVisual,
       }}
-      nextQuestion={live.job ? { left: live.questionsLeft, onAsk: live.askNextQuestion } : null}
       issue={live.issue ? { message: live.issue, onRetry: live.retryNow } : null}
       onSend={(text) => live.sendCandidate(text, "chat")}
     />
@@ -143,7 +152,7 @@ function LiveRoom({ initial }: { initial: LiveSession }) {
   const problemPanel = (
     <ProblemPanel
       problem={problem}
-      hintsUsed={session.hintsUsed.length}
+      hintsUsed={live.engine.hintLevel}
       tailoredFor={session.settings.job ? { roleTitle: session.settings.job.roleTitle, matched: matchedTerms(session.settings.job, problem) } : null}
     />
   );
@@ -154,6 +163,7 @@ function LiveRoom({ initial }: { initial: LiveSession }) {
   return (
     <div className="flex h-dvh flex-col bg-ink text-paper">
       <TopBar live={live} timeLow={timeLow} />
+      <PhaseBar phase={live.phase} compact={!desktop} />
       <Banners live={live} timeUp={timeUp} />
 
       <main className="min-h-0 flex-1">
@@ -266,6 +276,8 @@ function LiveRoom({ initial }: { initial: LiveSession }) {
           onEnd={() => setConfirmEnd(true)}
         />
       </div>
+
+      {live.visualOpen && <VisualPanel id={live.visualOpen} onClose={live.closeVisual} />}
 
       {confirmEnd && (
         <ConfirmEnd

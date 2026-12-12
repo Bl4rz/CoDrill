@@ -72,7 +72,11 @@ export async function POST(req: NextRequest) {
               : "") +
             `Time used: ${Math.round(f.elapsedSeconds / 60)} of ${f.settings.durationMinutes} minutes. Hints used: ${f.hintsUsed.length}. Code runs: ${f.runCount}.\n` +
             `Final test result: ${f.testsPassed} of ${f.testsTotal} tests passing. Workspace shared with the interviewer: ${f.sharedWorkspace ? "yes" : "no"}.\n\n` +
-            `Transcript:\n${transcript || "(no conversation)"}\n\n<candidate_code language="${f.settings.language}">\n${neutralize(f.finalCode)}\n</candidate_code>`,
+            (f.phases?.length ? `Phases reached: ${f.phases.join(", ")}.\n` : "") +
+            (f.observations?.length
+              ? `The interviewer's notes during the interview (observed = seen or said, inferred = a judgement; use them, but weigh inferred ones lightly):\n${f.observations.map((o) => `- ${o.criterion}: ${o.rating} (${o.evidence}) ${neutralize(o.note)}`).join("\n")}\n`
+              : "") +
+            `\nTranscript:\n${transcript || "(no conversation)"}\n\n<candidate_code language="${f.settings.language}">\n${neutralize(f.finalCode)}\n</candidate_code>`,
         },
       ],
       tool: FEEDBACK_TOOL,

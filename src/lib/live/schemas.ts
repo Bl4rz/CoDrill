@@ -59,24 +59,6 @@ const messageSchema = z.object({
   text: z.string().max(1500),
 });
 
-export const TURN_EVENTS = ["start", "message", "run", "hint", "question", "timewarn", "wrapup"] as const;
-export type TurnEvent = (typeof TURN_EVENTS)[number];
-
-export const turnSchema = z.object({
-  settings: settingsSchema,
-  problemId: z.string().max(80),
-  event: z.enum(TURN_EVENTS),
-  message: z.string().max(2000).optional(),
-  transcript: z.array(messageSchema).max(30),
-  hintsUsed: z.array(z.number().int().min(0).max(10)).max(10),
-  /** Which of the job's questions to ask next (for the "question" event) */
-  questionIndex: z.number().int().min(0).max(10).optional(),
-  elapsedSeconds: z.number().int().min(0).max(8 * 3600),
-  /** null while the workspace is not shared: the interviewer then knows nothing about the editor */
-  workspace: workspaceSchema.nullable(),
-});
-export type TurnRequest = z.infer<typeof turnSchema>;
-
 export const feedbackSchema = z.object({
   settings: settingsSchema,
   problemId: z.string().max(80),
@@ -87,7 +69,13 @@ export const feedbackSchema = z.object({
   testsPassed: z.number().int().min(0).max(100),
   testsTotal: z.number().int().min(0).max(100),
   runCount: z.number().int().min(0).max(500),
-  questionsAsked: z.number().int().min(0).max(10).optional(),
+  questionsAsked: z.number().int().min(0).max(20).optional(),
+  /** Phases the interview went through, and the assessment notes the interviewer made along the way */
+  phases: z.array(z.string().max(30)).max(20).optional(),
+  observations: z
+    .array(z.object({ criterion: z.string().max(30), rating: z.string().max(10), evidence: z.string().max(10), note: z.string().max(220) }))
+    .max(20)
+    .optional(),
   sharedWorkspace: z.boolean(),
 });
 export type FeedbackRequest = z.infer<typeof feedbackSchema>;

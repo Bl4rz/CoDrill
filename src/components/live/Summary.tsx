@@ -5,6 +5,8 @@ import { Chunks } from "@/components/pixel/Chunks";
 import { PixelButton, PixelLink } from "@/components/pixel/PixelButton";
 import { scoreTone } from "@/lib/grade";
 import { MODE_INFO, TYPE_INFO, type LiveProblem, type LiveSession } from "@/lib/live/types";
+import { CRITERION_LABEL, latestByCriterion } from "@/lib/live/engine/state";
+import { PHASES, PHASE_INFO } from "@/lib/live/engine/phases";
 import type { FeedbackState } from "@/lib/live/useLiveInterview";
 
 function transcriptText(session: LiveSession, problem: LiveProblem): string {
@@ -68,7 +70,7 @@ export function Summary({
             <b className="text-amber">Test runs</b> {session.runs.length}
           </p>
           <p>
-            <b className="text-amber">Hints used</b> {session.hintsUsed.length}
+            <b className="text-amber">Hint level reached</b> {session.engine?.hintLevel ?? session.hintsUsed.length} of 3
           </p>
         </div>
         <div>
@@ -78,6 +80,42 @@ export function Summary({
           <Chunks value={lastTests ? Math.round((passed / Math.max(1, total)) * 10) : 0} tone={scoreTone(lastTests ? (passed / total) * 100 : 0)} label={`${passed} of ${total} tests passed`} />
         </div>
       </section>
+
+      {session.engine && (
+        <section aria-label="How the interview went" className="pixel-panel flex flex-col gap-4 p-5">
+          <div>
+            <h2 className="pixel-heading text-xl">How it went</h2>
+            <p className="mt-1 text-sm text-mute">The interviewer made these notes as you went. &quot;Seen&quot; means it saw or heard it directly; &quot;read&quot; means it is a judgement about your thinking.</p>
+          </div>
+          <ol className="flex flex-wrap gap-1.5" aria-label="Phases you went through">
+            {PHASES.map((p) => {
+              const reached = session.engine!.history.some((h) => h.phase === p);
+              return (
+                <li key={p} className={`border-2 px-2 py-0.5 text-xs ${reached ? "border-green-d text-green" : "border-line text-mute"}`}>
+                  {PHASE_INFO[p].label}
+                </li>
+              );
+            })}
+          </ol>
+          {Object.keys(latestByCriterion(session.engine.observations)).length > 0 ? (
+            <ul className="flex flex-col gap-2">
+              {Object.entries(latestByCriterion(session.engine.observations)).map(([criterion, o]) => (
+                <li key={criterion} className={`border-l-[3px] bg-ink px-3 py-2 text-sm ${o!.rating === "strong" ? "border-green" : o!.rating === "weak" ? "border-red" : "border-amber"}`}>
+                  <p className="flex flex-wrap items-baseline gap-2">
+                    <b>{CRITERION_LABEL[criterion as keyof typeof CRITERION_LABEL]}</b>
+                    <span className="text-xs uppercase tracking-widest text-mute">
+                      {o!.rating} · {o!.evidence === "observed" ? "seen" : "read"}
+                    </span>
+                  </p>
+                  <p className="text-mute">{o!.note}</p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-mute">The interviewer did not record any notes in this interview.</p>
+          )}
+        </section>
+      )}
 
       <section aria-label="Feedback" className="pixel-panel flex flex-col gap-4 p-5" aria-live="polite">
         <h2 className="pixel-heading text-xl">Feedback</h2>

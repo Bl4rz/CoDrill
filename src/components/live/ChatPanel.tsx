@@ -1,26 +1,45 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { ChatMessage } from "@/lib/live/types";
+import type { ChatMessage, InterviewMode } from "@/lib/live/types";
+import type { InterviewPhase } from "@/lib/live/engine/phases";
+import { isVisualId, VISUALS, type VisualId } from "@/lib/live/engine/visuals";
 import { BulbIcon, RefreshIcon, SendIcon } from "./icons";
 
 const MAX_CHARS = 1500;
+
+export interface Assist {
+  mode: InterviewMode;
+  phase: InterviewPhase;
+  hintLevel: number;
+  onHint: () => void;
+  onStuck: () => void;
+  onExplain: () => void;
+  onExample: () => void;
+  onMoveOn: () => void;
+  onSubmitExplanation: () => void;
+  onNextQuestion: () => void;
+  onShowVisual: (id: VisualId) => void;
+}
+
+const WORKING = ["approach", "implementation", "testing", "complexity", "followups"];
+
+const btn =
+  "inline-flex min-h-9 items-center gap-1.5 border-2 border-line px-2 text-xs font-medium hover:border-amber hover:text-amber disabled:cursor-not-allowed disabled:opacity-50";
 
 export function ChatPanel({
   messages,
   thinking,
   disabled,
-  hint,
-  nextQuestion,
+  assist,
   issue,
   onSend,
 }: {
   messages: ChatMessage[];
   thinking: boolean;
   disabled: boolean;
-  hint: { label: string; remaining: number; onAsk: () => void };
-  /** Present when the interview is tailored to a job: ask the next role-specific question */
-  nextQuestion: { left: number; onAsk: () => void } | null;
+  /** Help controls. They differ by mode (a realistic interview has no explain or example) and by phase. */
+  assist: Assist;
   /** Set when the last request to the interviewer failed */
   issue: { message: string; onRetry: () => void } | null;
   onSend: (text: string) => void;
@@ -42,30 +61,42 @@ export function ChatPanel({
 
   return (
     <section aria-label="Chat" className="flex h-full min-h-0 flex-col bg-ink-2">
-      <div className="flex items-center justify-between border-b-[3px] border-line bg-ink-3 px-3 py-2">
+      <div className="flex flex-col gap-2 border-b-[3px] border-line bg-ink-3 px-3 py-2">
         <h2 className="font-display text-sm font-bold uppercase tracking-widest">Chat</h2>
-        <span className="flex gap-2">
-        {nextQuestion && nextQuestion.left > 0 && (
-          <button
-            type="button"
-            onClick={nextQuestion.onAsk}
-            disabled={disabled || thinking}
-            className="inline-flex min-h-9 items-center gap-1.5 border-2 border-line px-2 text-xs font-medium hover:border-amber hover:text-amber disabled:cursor-not-allowed disabled:opacity-50"
-            title="Ask the next question about the role"
-          >
-            Next question ({nextQuestion.left})
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={hint.onAsk}
-          disabled={disabled || thinking}
-          className="inline-flex min-h-9 items-center gap-1.5 border-2 border-line px-2 text-xs font-medium hover:border-amber hover:text-amber disabled:cursor-not-allowed disabled:opacity-50"
-          title={hint.remaining > 0 ? `${hint.remaining} hint${hint.remaining === 1 ? "" : "s"} left` : "No hints left"}
-        >
-          <BulbIcon size={14} /> {hint.label}
-        </button>
-        </span>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Ask the interviewer for help">
+          {assist.mode === "learning" ? (
+            <>
+              <button type="button" onClick={assist.onHint} disabled={disabled || thinking || !WORKING.includes(assist.phase)} className={btn} title={assist.hintLevel >= 3 ? "No hints left" : `Hint ${assist.hintLevel + 1} of 3`}>
+                <BulbIcon size={14} /> Hint ({assist.hintLevel}/3)
+              </button>
+              <button type="button" onClick={assist.onExplain} disabled={disabled || thinking || !WORKING.includes(assist.phase)} className={btn} title="Ask the interviewer to explain an idea">
+                Explain
+              </button>
+              <button type="button" onClick={assist.onExample} disabled={disabled || thinking || !WORKING.includes(assist.phase)} className={btn} title="Ask for an example or a visual demonstration">
+                Example
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={assist.onStuck} disabled={disabled || thinking || !WORKING.includes(assist.phase)} className={btn} title="Ask for a small nudge. Realistic interviewers give these sparingly.">
+              <BulbIcon size={14} /> I&apos;m stuck
+            </button>
+          )}
+          {["approach", "complexity", "clarification"].includes(assist.phase) && (
+            <button type="button" onClick={assist.onSubmitExplanation} disabled={disabled || thinking} className={btn} title="Tell the interviewer you have finished explaining, so they can respond to all of it">
+              I&apos;ve finished explaining
+            </button>
+          )}
+          {assist.phase === "followups" && (
+            <button type="button" onClick={assist.onNextQuestion} disabled={disabled || thinking} className={btn} title="Ask for the next follow-up question">
+              Next question
+            </button>
+          )}
+          {assist.phase !== "completion" && (
+            <button type="button" onClick={assist.onMoveOn} disabled={disabled || thinking} className={btn} title="Move on to the next part of the interview, if the interviewer agrees it is time">
+              Move on
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2" role="log" aria-live="polite" aria-label="Conversation">
@@ -81,6 +112,11 @@ export function ChatPanel({
                     {m.speaker === "candidate" ? `You${m.via === "voice" ? " (voice)" : ""}` : "Interviewer"}
                   </p>
                   <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                  {m.visualId && isVisualId(m.visualId) && (
+                    <button type="button" onClick={() => assist.onShowVisual(m.visualId as VisualId)} className="mt-2 inline-flex min-h-9 items-center border-2 border-ink px-2 text-xs font-bold hover:bg-ink hover:text-paper">
+                      Show: {VISUALS[m.visualId as VisualId].title}
+                    </button>
+                  )}
                 </div>
               )}
             </li>
