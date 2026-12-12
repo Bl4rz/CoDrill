@@ -27,7 +27,6 @@ export class PythonRunner {
   private pending = new Map<number, Pending>();
   private nextId = 1;
   private listeners = new Set<Listener>();
-  private disposed = false;
   status: RunnerStatus = "idle";
   message: string | null = null;
 
@@ -44,7 +43,6 @@ export class PythonRunner {
 
   /** Start the runtime if it isn't running. Safe to call many times. */
   start(): Promise<void> {
-    if (this.disposed) return Promise.reject(new Error("The runner was closed."));
     if (this.ready) return this.ready;
     this.set("downloading");
     this.ready = new Promise<void>((resolve, reject) => {
@@ -173,9 +171,11 @@ export class PythonRunner {
     };
   }
 
+  /** Stop everything. The runner can be started again afterwards (React may unmount and remount a component). */
   dispose() {
-    this.disposed = true;
     this.teardown(new Error("The runner was closed."));
+    this.status = "idle";
+    this.message = null;
     this.listeners.clear();
   }
 }

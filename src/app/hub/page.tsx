@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
 import { AdventureCard } from "@/components/hub/AdventureCard";
+import { LiveCard } from "@/components/hub/LiveCard";
 import { PlayerCard } from "@/components/hub/PlayerCard";
 import { QuestList } from "@/components/hub/QuestList";
 import { RecentRuns } from "@/components/hub/RecentRuns";
@@ -114,6 +115,7 @@ export default function HubPage() {
           </PixelLink>
 
           <AdventureCard adventure={state.data.adventure} />
+          <LiveCard />
 
           <div className="grid gap-8 lg:grid-cols-2">
             <QuestList quests={state.data.quests} claiming={claiming} error={claimError} onClaim={claim} />
