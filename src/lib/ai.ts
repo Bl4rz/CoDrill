@@ -123,6 +123,36 @@ export async function callStructured<T>(options: {
   throw new Error(describeGroqError(lastErr));
 }
 
+/**
+ * A plain-text reply (no forced tool call), for conversational turns such as the live interviewer.
+ * gpt-oss can spend its whole budget on hidden reasoning and return nothing, so an empty reply is
+ * retried once with more room before giving up.
+ */
+export async function callChat(options: {
+  system: string;
+  messages: ChatCompletionMessageParam[];
+  maxTokens?: number;
+}): Promise<string> {
+  const groq = getClient();
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const response = await groq.chat.completions.create({
+        model: MODEL,
+        max_tokens: (options.maxTokens ?? 600) * attempt + 600,
+        reasoning_effort: "low",
+        messages: [{ role: "system", content: options.system }, ...options.messages],
+      });
+      const text = response.choices[0]?.message?.content?.trim();
+      if (text) return text;
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 2) break;
+    }
+  }
+  throw new Error(lastErr ? describeGroqError(lastErr) : "The interviewer did not answer. Try again.");
+}
+
 function describeGroqError(err: unknown): string {
   if (err instanceof AuthenticationError) {
     return "The Groq API key is invalid. Check GROQ_API_KEY in .env.local.";
