@@ -32,6 +32,7 @@ const ROUTE_LIMITS: Record<string, number> = {
   "/api/adventure/finish": 20,
   "/api/live/turn": 120,
   "/api/live/feedback": 15,
+  "/api/live/job-questions": 20,
 };
 const DEFAULT_API_LIMIT = 60;
 

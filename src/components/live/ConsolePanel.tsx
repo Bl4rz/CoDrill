@@ -9,8 +9,17 @@ import { scoreTone } from "@/lib/grade";
 /** How many test cases show their inputs and expected values while the interview is in realistic mode. */
 const VISIBLE_TESTS = 3;
 
+/** A test value written the way Python writes it: True, None, "text". Tests are stored as JSON. */
+function py(v: unknown): string {
+  if (v === null || v === undefined) return "None";
+  if (typeof v === "boolean") return v ? "True" : "False";
+  if (typeof v === "string") return JSON.stringify(v);
+  if (Array.isArray(v)) return "[" + v.map(py).join(", ") + "]";
+  if (typeof v === "object") return "{" + Object.entries(v).map(([k, x]) => JSON.stringify(k) + ": " + py(x)).join(", ") + "}";
+  return String(v);
+}
 const show = (v: unknown) => {
-  const t = JSON.stringify(v);
+  const t = py(v);
   return t.length > 160 ? t.slice(0, 157) + "..." : t;
 };
 

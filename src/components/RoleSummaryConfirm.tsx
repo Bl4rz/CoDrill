@@ -67,10 +67,12 @@ export function RoleSummaryConfirm({
   summary,
   onConfirm,
   onBack,
+  confirmLabel = "Generate questions",
 }: {
   summary: RoleSummary;
   onConfirm: (summary: RoleSummary) => void | Promise<void>;
   onBack: () => void;
+  confirmLabel?: string;
 }) {
   const [edited, setEdited] = useState<RoleSummary>(summary);
   const [loading, setLoading] = useState(false);
@@ -129,7 +131,7 @@ export function RoleSummaryConfirm({
           Back
         </PixelButton>
         <PixelButton onClick={handleGenerate} disabled={loading}>
-          Generate questions
+          {loading ? "Working..." : confirmLabel}
         </PixelButton>
       </div>
     </div>

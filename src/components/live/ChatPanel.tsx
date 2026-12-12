@@ -11,6 +11,7 @@ export function ChatPanel({
   thinking,
   disabled,
   hint,
+  nextQuestion,
   issue,
   onSend,
 }: {
@@ -18,6 +19,8 @@ export function ChatPanel({
   thinking: boolean;
   disabled: boolean;
   hint: { label: string; remaining: number; onAsk: () => void };
+  /** Present when the interview is tailored to a job: ask the next role-specific question */
+  nextQuestion: { left: number; onAsk: () => void } | null;
   /** Set when the last request to the interviewer failed */
   issue: { message: string; onRetry: () => void } | null;
   onSend: (text: string) => void;
@@ -41,6 +44,18 @@ export function ChatPanel({
     <section aria-label="Chat" className="flex h-full min-h-0 flex-col bg-ink-2">
       <div className="flex items-center justify-between border-b-[3px] border-line bg-ink-3 px-3 py-2">
         <h2 className="font-display text-sm font-bold uppercase tracking-widest">Chat</h2>
+        <span className="flex gap-2">
+        {nextQuestion && nextQuestion.left > 0 && (
+          <button
+            type="button"
+            onClick={nextQuestion.onAsk}
+            disabled={disabled || thinking}
+            className="inline-flex min-h-9 items-center gap-1.5 border-2 border-line px-2 text-xs font-medium hover:border-amber hover:text-amber disabled:cursor-not-allowed disabled:opacity-50"
+            title="Ask the next question about the role"
+          >
+            Next question ({nextQuestion.left})
+          </button>
+        )}
         <button
           type="button"
           onClick={hint.onAsk}
@@ -50,6 +65,7 @@ export function ChatPanel({
         >
           <BulbIcon size={14} /> {hint.label}
         </button>
+        </span>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2" role="log" aria-live="polite" aria-label="Conversation">

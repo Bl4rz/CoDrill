@@ -7,7 +7,7 @@
 //  - The interviewer is never told it can see the candidate's screen, camera, whiteboard or
 //    desktop. It only gets the listed text, and it is told not to pretend otherwise.
 //  - Everything the candidate wrote (speech, chat, code) is untrusted data inside tagged blocks.
-import type { LiveProblem, LiveSettings, WorkspaceSnapshot } from "./types";
+import type { JobContext, LiveProblem, LiveSettings, WorkspaceSnapshot } from "./types";
 import type { TurnEvent, TurnRequest } from "./schemas";
 
 const LEVEL_NOTES: Record<LiveSettings["jobLevel"], string> = {
@@ -38,6 +38,9 @@ const EVENT_TASKS: Record<TurnEvent, string> = {
     "The candidate just ran their code. React to the result you were given, briefly: ask what they notice, or what they would try next. " +
     "Do not just read the numbers back.",
   hint: "The candidate asked for a hint. Follow the hint rules for this mode.",
+  question:
+    "Move to a question about the role. Ask the question you are given in your own words as a natural next topic, and ask only that one. " +
+    "Do not tell them whether their code was right.",
   timewarn: "About five minutes remain. Mention it in one short sentence and ask where they are.",
   wrapup:
     "Time is up. Thank the candidate in one or two sentences, say the interview is over and that feedback is available, and do not ask a new question.",
@@ -48,11 +51,18 @@ const EVENT_TASKS: Record<TurnEvent, string> = {
  * cannot end the block early and pass for the interviewer's own instructions.
  */
 export function neutralize(text: string): string {
-  return text.replace(/<\/?\s*(candidate_said|candidate_code|run_output)/gi, (m) => m.replace("<", "(").replace("/", ""));
+  return text.replace(/<\/?\s*(candidate_said|candidate_code|run_output|job_context|job_question)/gi, (m) => m.replace("<", "(").replace("/", ""));
 }
 
 /** What to do this turn. Realistic mode never comments on results, even when the model would like to. */
-export function eventTask(event: TurnEvent, mode: LiveSettings["mode"]): string {
+export function eventTask(event: TurnEvent, mode: LiveSettings["mode"], job?: JobContext | null): string {
+  if (event === "start" && job) {
+    return (
+      `The interview is starting. Greet the candidate in one sentence, say you are their Codrill interviewer for a practice interview for a ${neutralize(job.roleTitle)} role, ` +
+      "and ask them to read the problem and tell you how they would approach it before they write code. Do not read the problem aloud. " +
+      "Do not claim to work for the employer."
+    );
+  }
   if (mode === "realistic" && event === "run") {
     return (
       "The candidate ran their code. Do NOT say anything about whether it passed, failed or looks right, and do not praise it. " +
@@ -73,6 +83,22 @@ export function describeProblem(problem: LiveProblem): string {
   return `Title: ${problem.title}\n${problem.statement}\nExamples:\n${examples}\nConstraints: ${problem.constraints.join("; ")}\nFunction: ${problem.functionName}`;
 }
 
+/** The job the candidate chose, as data. The interviewer uses it to frame questions, never to speak for an employer. */
+export function describeJob(job: JobContext | null | undefined): string {
+  if (!job) return "No job posting was added: this is a general practice interview.";
+  return [
+    "JOB CONTEXT. The candidate added a job posting to practice for. This is a practice interview, not run by or for that employer.",
+    "<job_context>",
+    `Role: ${neutralize(job.roleTitle)}`,
+    `Seniority: ${neutralize(job.seniority)}`,
+    `Tech stack: ${job.techStack.map(neutralize).join(", ") || "not stated"}`,
+    `Focus areas: ${job.focusAreas.map(neutralize).join(", ") || "not stated"}`,
+    "</job_context>",
+    "Use it to make your framing and follow-ups relevant to this role, for example by relating the problem to the kind of systems this role works on. " +
+      "Never claim to represent the employer, never invent facts about the company, and never suggest anything about whether they would be hired.",
+  ].join("\n");
+}
+
 export function interviewerSystemPrompt(settings: LiveSettings, problem: LiveProblem, referenceSolution: string): string {
   return [
     "You are the AI interviewer in Codrill Live, a practice remote coding interview. You speak out loud, so write the way a person talks.",
@@ -82,7 +108,9 @@ export function interviewerSystemPrompt(settings: LiveSettings, problem: LivePro
     "",
     MODE_RULES[settings.mode],
     LEVEL_NOTES[settings.jobLevel],
-    `Interview type: ${settings.type}. Language: ${settings.language}. Difficulty: ${settings.difficulty}. Length: ${settings.durationMinutes} minutes.`,
+    `Interview type: ${problem.type}. Language: ${settings.language}. Difficulty: ${settings.difficulty}. Length: ${settings.durationMinutes} minutes.`,
+    "",
+    describeJob(settings.job),
     "",
     "WHAT YOU CAN AND CANNOT SEE:",
     "- You only know what is written in this prompt. You cannot see the candidate's screen, desktop, camera, microphone, whiteboard or any other window.",
@@ -188,9 +216,27 @@ export function buildTurnMessage(req: TurnRequest, problem: LiveProblem): string
   ];
   if (req.event === "message" && req.message) parts.push(`The candidate just said: <candidate_said>${neutralize(req.message)}</candidate_said>`);
   if (req.event === "hint") parts.push(hintInstruction(req, problem));
-  parts.push(`YOUR TASK NOW: ${eventTask(req.event, req.settings.mode)}`);
+  if (req.event === "question") {
+    const q = req.settings.job?.questions[req.questionIndex ?? 0];
+    parts.push(
+      q
+        ? `The question to ask: <job_question>${neutralize(q)}</job_question>`
+        : "There is no prepared question left. Ask one short follow-up that connects their solution to real work in this role.",
+    );
+  }
+  parts.push(`YOUR TASK NOW: ${eventTask(req.event, req.settings.mode, req.settings.job)}`);
   parts.push("Reply with only what you would say out loud.");
   return parts.join("\n");
+}
+
+/** The model occasionally says the same thing twice in a row. If the whole reply is one block repeated, keep one copy. */
+export function collapseRepeat(text: string): string {
+  const n = text.length;
+  for (let i = Math.floor(n * 0.4); i <= Math.ceil(n * 0.6); i++) {
+    const a = text.slice(0, i).trim();
+    if (a.length > 15 && a === text.slice(i).trim()) return a;
+  }
+  return text;
 }
 
 /** Make a model reply safe to show and speak: no markdown, no code fences, no role prefix, bounded length. */
@@ -205,6 +251,7 @@ export function sanitizeReply(text: string): string {
     .replace(/(^|\s)_([^_\s][^_]*?)_(?=\s|[.,!?;:]|$)/g, "$1$2")
     .replace(/\s+/g, " ")
     .trim();
+  out = collapseRepeat(out);
   if (out.length > 600) {
     const cut = out.slice(0, 600);
     const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "));

@@ -6,13 +6,25 @@ import { DIFFICULTIES, INTERVIEW_MODES, INTERVIEW_TYPES, JOB_LEVELS } from "./ty
 
 const languageIds = ["python", "javascript", "java"] as const;
 
+const shortText = (n: number) => z.string().trim().min(1).max(n);
+
+/** A job the candidate added. Every field is clamped: it started as a pasted posting and was edited by a person. */
+export const jobSchema = z.object({
+  roleTitle: shortText(120),
+  seniority: shortText(60),
+  techStack: z.array(shortText(60)).max(15),
+  focusAreas: z.array(shortText(80)).max(12),
+  questions: z.array(shortText(400)).max(4),
+});
+
 export const settingsSchema = z.object({
   mode: z.enum(INTERVIEW_MODES),
-  type: z.enum(INTERVIEW_TYPES),
+  type: z.enum([...INTERVIEW_TYPES, "match"]),
   language: z.enum(languageIds),
   difficulty: z.enum(DIFFICULTIES),
   durationMinutes: z.union([z.literal(20), z.literal(30), z.literal(45)]),
   jobLevel: z.enum(JOB_LEVELS),
+  job: jobSchema.nullable().optional(),
 });
 
 export const workspaceSchema = z.object({
@@ -47,7 +59,7 @@ const messageSchema = z.object({
   text: z.string().max(1500),
 });
 
-export const TURN_EVENTS = ["start", "message", "run", "hint", "timewarn", "wrapup"] as const;
+export const TURN_EVENTS = ["start", "message", "run", "hint", "question", "timewarn", "wrapup"] as const;
 export type TurnEvent = (typeof TURN_EVENTS)[number];
 
 export const turnSchema = z.object({
@@ -57,6 +69,8 @@ export const turnSchema = z.object({
   message: z.string().max(2000).optional(),
   transcript: z.array(messageSchema).max(30),
   hintsUsed: z.array(z.number().int().min(0).max(10)).max(10),
+  /** Which of the job's questions to ask next (for the "question" event) */
+  questionIndex: z.number().int().min(0).max(10).optional(),
   elapsedSeconds: z.number().int().min(0).max(8 * 3600),
   /** null while the workspace is not shared: the interviewer then knows nothing about the editor */
   workspace: workspaceSchema.nullable(),
@@ -73,6 +87,7 @@ export const feedbackSchema = z.object({
   testsPassed: z.number().int().min(0).max(100),
   testsTotal: z.number().int().min(0).max(100),
   runCount: z.number().int().min(0).max(500),
+  questionsAsked: z.number().int().min(0).max(10).optional(),
   sharedWorkspace: z.boolean(),
 });
 export type FeedbackRequest = z.infer<typeof feedbackSchema>;

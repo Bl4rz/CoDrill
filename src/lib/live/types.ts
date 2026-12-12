@@ -41,13 +41,28 @@ export const TYPE_INFO: Record<InterviewType, { label: string; blurb: string }> 
   practical: { label: "Practical coding", blurb: "Everyday data and string handling, with edge cases." },
 };
 
+/** "match" lets Codrill choose the problem that best fits the job posting the candidate added. */
+export type TypeChoice = InterviewType | "match";
+
+/** What was learned from a job posting the candidate chose. Only used to tailor the practice interview. */
+export interface JobContext {
+  roleTitle: string;
+  seniority: string;
+  techStack: string[];
+  focusAreas: string[];
+  /** Role-specific discussion questions the interviewer asks, one at a time */
+  questions: string[];
+}
+
 export interface LiveSettings {
   mode: InterviewMode;
-  type: InterviewType;
+  type: TypeChoice;
   language: LanguageId;
   difficulty: Difficulty;
   durationMinutes: DurationMinutes;
   jobLevel: JobLevel;
+  /** Set when the candidate added a job posting; absent otherwise */
+  job?: JobContext | null;
 }
 
 export const DEFAULT_SETTINGS: LiveSettings = {
@@ -141,6 +156,8 @@ export interface LiveSession {
   startedAt: number;
   /** Which hints have been given, by index in the problem's hint list */
   hintsUsed: number[];
+  /** How many of the job's discussion questions the interviewer has asked so far */
+  questionsAsked?: number;
   messages: ChatMessage[];
   code: string;
   sharing: boolean;

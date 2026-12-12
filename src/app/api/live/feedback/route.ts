@@ -65,7 +65,11 @@ export async function POST(req: NextRequest) {
         {
           role: "user",
           content:
-            `Problem: ${problem.title} (${problem.difficulty}, ${f.settings.type}). Mode: ${f.settings.mode}. Level: ${f.settings.jobLevel}.\n` +
+            `Problem: ${problem.title} (${problem.difficulty}, ${problem.type}). Mode: ${f.settings.mode}. Level: ${f.settings.jobLevel}.\n` +
+            (f.settings.job
+              ? `Practising for: ${neutralize(f.settings.job.roleTitle)} (${neutralize(f.settings.job.seniority)}); stack ${f.settings.job.techStack.map(neutralize).join(", ") || "not stated"}. ` +
+                `Role-specific questions asked: ${f.questionsAsked ?? 0} of ${f.settings.job.questions.length}. Where it helps, say how their answers would land for this kind of role.\n`
+              : "") +
             `Time used: ${Math.round(f.elapsedSeconds / 60)} of ${f.settings.durationMinutes} minutes. Hints used: ${f.hintsUsed.length}. Code runs: ${f.runCount}.\n` +
             `Final test result: ${f.testsPassed} of ${f.testsTotal} tests passing. Workspace shared with the interviewer: ${f.sharedWorkspace ? "yes" : "no"}.\n\n` +
             `Transcript:\n${transcript || "(no conversation)"}\n\n<candidate_code language="${f.settings.language}">\n${neutralize(f.finalCode)}\n</candidate_code>`,

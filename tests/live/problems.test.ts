@@ -96,3 +96,11 @@ describe.skipIf(!hasPython)("traceback handling", () => {
     expect(error.length).toBeLessThan(2001);
   });
 });
+
+
+describe.skipIf(!hasPython)("how results are shown", () => {
+  it("shows returned values the way Python writes them", () => {
+    const result = judge("def f():\n    return [True, None, 'x']", "f", [{ args: [], expected: [false] }]);
+    expect(result.tests[0].actual).toBe("[True, None, 'x']");
+  });
+});

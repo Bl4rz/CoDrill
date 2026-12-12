@@ -149,3 +149,19 @@ describe("eventTask", () => {
     expect(eventTask("start", "realistic")).toMatch(/Greet the candidate/);
   });
 });
+
+
+import { collapseRepeat } from "@/lib/live/prompt";
+
+describe("collapseRepeat", () => {
+  it("keeps one copy when a reply is the same text twice, with or without a space between", () => {
+    expect(collapseRepeat("How would you design this?How would you design this?")).toBe("How would you design this?");
+    expect(collapseRepeat("Walk me through your plan. Walk me through your plan.")).toBe("Walk me through your plan.");
+    expect(sanitizeReply("Let's move on. How would you test it?\nLet's move on. How would you test it?")).toBe("Let's move on. How would you test it?");
+  });
+
+  it("leaves normal replies alone, including ones that repeat a phrase", () => {
+    expect(collapseRepeat("Good. What happens if the list is empty? And if it has one item?")).toBe("Good. What happens if the list is empty? And if it has one item?");
+    expect(collapseRepeat("Short")).toBe("Short");
+  });
+});

@@ -55,7 +55,7 @@ export function Summary({
         <p className="text-xs uppercase tracking-widest text-mute">Interview finished · {MODE_INFO[session.settings.mode].label}</p>
         <h1 className="mt-1 font-display text-3xl font-bold">{problem.title}</h1>
         <p className="text-mute">
-          {TYPE_INFO[session.settings.type].label} · {session.settings.difficulty} · {session.settings.language}
+          {TYPE_INFO[problem.type].label} · {session.settings.difficulty} · {session.settings.language}{session.settings.job ? ` · for ${session.settings.job.roleTitle}` : ""}
         </p>
       </header>
 

@@ -47,10 +47,11 @@ def __codrill_trace(e):
     return "\n".join(lines)[:2000]
 
 def __codrill_show(value):
+    # Shown the way Python writes it (True, None, 'text'), because that is what the candidate is typing.
     try:
-        text = json.dumps(value, default=repr)
-    except Exception:
         text = repr(value)
+    except Exception:
+        text = "<unprintable value>"
     return text if len(text) <= 300 else text[:297] + "..."
 
 def __codrill_run_tests(code, fn_name, tests_json):

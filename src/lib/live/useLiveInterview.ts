@@ -149,6 +149,7 @@ export function useLiveInterview(initial: LiveSession) {
   }, [speakReply]);
 
   const sendRef = useRef<(p: Pending) => void>(() => {});
+  const questionPending = useRef(false);
 
   const runTurn = useCallback(
     async (pending: Pending) => {
@@ -157,6 +158,7 @@ export function useLiveInterview(initial: LiveSession) {
       setIssue(null);
       const s = sessionRef.current;
       // The latest candidate message travels as `message`, so leave it out of the history.
+      let willRetry = false;
       let history = s.messages;
       if (pending.event === "message" && history.length && history[history.length - 1].speaker === "candidate") history = history.slice(0, -1);
       try {
@@ -167,6 +169,7 @@ export function useLiveInterview(initial: LiveSession) {
           message: pending.message,
           transcript: history.slice(-TRANSCRIPT_LIMIT).map((m) => ({ speaker: m.speaker, text: m.text.slice(0, 1500) })),
           hintsUsed: s.hintsUsed,
+          questionIndex: s.questionsAsked ?? 0,
           elapsedSeconds: Math.max(0, Math.round((Date.now() - s.startedAt) / 1000)),
           workspace: workspaceSnapshot(),
         });
@@ -176,6 +179,7 @@ export function useLiveInterview(initial: LiveSession) {
           ...cur,
           messages: [...cur.messages, { id: uid(), speaker: "interviewer", text: data.reply, at: Date.now() }],
           hintsUsed: data.hintIndex !== null && data.hintIndex !== undefined && !cur.hintsUsed.includes(data.hintIndex) ? [...cur.hintsUsed, data.hintIndex] : cur.hintsUsed,
+          questionsAsked: pending.event === "question" ? (cur.questionsAsked ?? 0) + 1 : cur.questionsAsked,
         }));
         speakRef.current(data.reply);
       } catch (err) {
@@ -189,6 +193,7 @@ export function useLiveInterview(initial: LiveSession) {
           setIssue(err.message);
         } else if (retryCount.current < RETRY_DELAYS.length) {
           setIssue("Couldn't reach the interviewer. Your work is saved. Retrying...");
+          willRetry = true;
           retryTimer.current = setTimeout(() => {
             if (failed.current) sendRef.current(failed.current);
           }, RETRY_DELAYS[retryCount.current++]);
@@ -196,6 +201,8 @@ export function useLiveInterview(initial: LiveSession) {
           setIssue("Couldn't reach the interviewer.");
         }
       } finally {
+        // A question that is waiting to be retried stays "pending", so a second one is not asked on top of it.
+        if (pending.event === "question" && !willRetry) questionPending.current = false;
         inflight.current = false;
         const next = queue.current.shift();
         if (next) sendRef.current(next);
@@ -254,6 +261,29 @@ export function useLiveInterview(initial: LiveSession) {
     },
     [addMessage, send],
   );
+
+  // ---- role-specific questions (only when the candidate added a job posting)
+  const job = session.settings.job ?? null;
+  const questionsTotal = job?.questions.length ?? 0;
+  const questionsAsked = session.questionsAsked ?? 0;
+  const questionsLeft = Math.max(0, questionsTotal - questionsAsked);
+
+  const askJobQuestion = useCallback(
+    (auto: boolean) => {
+      const s = sessionRef.current;
+      const total = s.settings.job?.questions.length ?? 0;
+      if (s.status === "ended" || questionPending.current || total === 0) return;
+      const asked = s.questionsAsked ?? 0;
+      if (asked >= total || (auto && asked > 0)) return;
+      questionPending.current = true;
+      void send({ event: "question" });
+    },
+    [send],
+  );
+  const askJobQuestionRef = useRef(askJobQuestion);
+  useEffect(() => {
+    askJobQuestionRef.current = askJobQuestion;
+  }, [askJobQuestion]);
 
   const askForHint = useCallback(() => {
     if (sessionRef.current.status === "ended") return;
@@ -340,6 +370,13 @@ export function useLiveInterview(initial: LiveSession) {
     setLastResult(result);
   }, []);
 
+  // The first time every test passes, the interviewer moves on to the role-specific questions.
+  useEffect(() => {
+    if (!lastResult || lastResult.kind !== "tests" || !lastResult.ok) return;
+    const t = setTimeout(() => askJobQuestionRef.current(true), 2500);
+    return () => clearTimeout(t);
+  }, [lastResult]);
+
   const runScript = useCallback(async () => {
     if (running || ended) return;
     setRunning("script");
@@ -392,6 +429,8 @@ export function useLiveInterview(initial: LiveSession) {
   const remainingMs = ended ? 0 : endMs - now;
   useEffect(() => {
     if (ended) return;
+    // Past about half the time with no role question asked yet: ask one, so the discussion part is not skipped.
+    if (remainingMs <= sessionRef.current.settings.durationMinutes * 60_000 * 0.45) askJobQuestionRef.current(true);
     const has = (text: string) => sessionRef.current.messages.some((m) => m.speaker === "system" && m.text === text);
     if (remainingMs <= 5 * 60_000 && remainingMs > 0 && !has("About 5 minutes remain.")) {
       addMessage("system", "About 5 minutes remain.");
@@ -443,6 +482,7 @@ export function useLiveInterview(initial: LiveSession) {
         testsPassed: last?.passed ?? 0,
         testsTotal: p.tests.length,
         runCount: s.runs.length,
+        questionsAsked: s.questionsAsked ?? 0,
         sharedWorkspace: s.sharing || s.messages.some((m) => m.speaker === "system" && m.text.startsWith("You are sharing")),
       });
       setFeedback({ status: "ready", data });
@@ -499,6 +539,9 @@ export function useLiveInterview(initial: LiveSession) {
     sendCandidate,
     askForHint,
     hintsLeft,
+    job,
+    questionsLeft,
+    askNextQuestion: () => askJobQuestion(false),
     caption,
     captionsOn,
     setCaptionsOn,

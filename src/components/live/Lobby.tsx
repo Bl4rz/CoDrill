@@ -3,7 +3,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { PixelButton } from "@/components/pixel/PixelButton";
-import { pickProblem } from "@/lib/live/problems";
+import { getProblem } from "@/lib/live/problems";
+import { difficultyForSeniority, pickProblemFor } from "@/lib/live/job";
 import { clearSession, endsAt, isResumable, loadSession, newSession, saveSession } from "@/lib/live/storage";
 import {
   DEFAULT_SETTINGS,
@@ -15,11 +16,13 @@ import {
   LANGUAGES,
   MODE_INFO,
   TYPE_INFO,
+  type JobContext,
   type LiveSession,
   type LiveSettings,
 } from "@/lib/live/types";
 import { useMediaDevices } from "@/lib/live/useMediaDevices";
 import { DevicePreview } from "./DevicePreview";
+import { JobStep } from "./JobStep";
 
 const LEVEL_LABEL: Record<(typeof JOB_LEVELS)[number], string> = {
   none: "No target level",
@@ -83,11 +86,20 @@ export function Lobby() {
 
   const set = <K extends keyof LiveSettings>(key: K, value: LiveSettings[K]) => setSettings((s) => ({ ...s, [key]: value }));
 
+  // Adding a job picks "best match" and a difficulty that suits the role's seniority; the person can change both.
+  const setJob = (job: JobContext | null) =>
+    setSettings((s) => ({
+      ...s,
+      job,
+      type: job ? "match" : s.type === "match" ? "algorithms" : s.type,
+      difficulty: job ? difficultyForSeniority(job.seniority) : s.difficulty,
+    }));
+  const choice = pickProblemFor(settings.job, settings.type, settings.difficulty);
+
   const join = () => {
     // Joining starts with camera and microphone OFF, whatever the preview did.
     media.stopAll();
-    const problem = pickProblem(settings.type, settings.difficulty);
-    const saved = saveSession(newSession(settings, problem));
+    const saved = saveSession(newSession(settings, choice.problem));
     if (!saved) {
       // Storage is blocked: the interview still works, it just cannot survive a reload.
       console.warn("Codrill Live: browser storage is unavailable, so this interview cannot be recovered after a reload.");
@@ -110,7 +122,7 @@ export function Lobby() {
           <div>
             <p className="font-display text-sm font-bold uppercase tracking-widest text-amber">Interview in progress</p>
             <p className="text-sm">
-              {pickProblem(resume.session.settings.type, resume.session.settings.difficulty).title} · about {resume.minutesLeft} min left
+              {getProblem(resume.session.problemId)?.title ?? "Your interview"} · about {resume.minutesLeft} min left
             </p>
           </div>
           <div className="flex gap-3">
@@ -146,12 +158,24 @@ export function Lobby() {
           </Group>
 
           <Group legend="Interview type" cols="sm:grid-cols-3">
+            {settings.job && (
+              <Choice name="type" value="match" checked={settings.type === "match"} onChange={() => set("type", "match")} hint="Picks the problem that fits the job posting best">
+                Best match for the job
+              </Choice>
+            )}
             {INTERVIEW_TYPES.map((t) => (
               <Choice key={t} name="type" value={t} checked={settings.type === t} onChange={() => set("type", t)} hint={TYPE_INFO[t].blurb}>
                 {TYPE_INFO[t].label}
               </Choice>
             ))}
           </Group>
+
+          {settings.job && (
+            <p className="-mt-3 text-sm text-mute" role="status">
+              Your problem: <b className="text-paper">{choice.problem.title}</b>
+              {choice.matched.length > 0 ? ` (chosen because the posting mentions ${choice.matched.slice(0, 3).join(", ")})` : ""}.
+            </p>
+          )}
 
           <Group legend="Language" cols="sm:grid-cols-3">
             {LANGUAGES.map((l) => (
@@ -211,7 +235,10 @@ export function Lobby() {
           </div>
         </form>
 
-        <DevicePreview media={media} />
+        <div className="flex flex-col gap-6">
+          <JobStep job={settings.job ?? null} onChange={setJob} />
+          <DevicePreview media={media} />
+        </div>
       </div>
     </div>
   );

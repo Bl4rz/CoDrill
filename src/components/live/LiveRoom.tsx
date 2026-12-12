@@ -8,6 +8,7 @@ import { PixelLink } from "@/components/pixel/PixelButton";
 import { VoiceControls } from "@/components/interview/VoiceControls";
 import { clearSession, loadSession } from "@/lib/live/storage";
 import { useFullscreen, useMediaQuery } from "@/lib/live/hooks";
+import { matchedTerms } from "@/lib/live/job";
 import { useLiveInterview, type LiveInterview } from "@/lib/live/useLiveInterview";
 import { MODE_INFO, type LiveSession } from "@/lib/live/types";
 import { ChatPanel } from "./ChatPanel";
@@ -109,6 +110,7 @@ function LiveRoom({ initial }: { initial: LiveSession }) {
         remaining: live.hintsLeft,
         onAsk: live.askForHint,
       }}
+      nextQuestion={live.job ? { left: live.questionsLeft, onAsk: live.askNextQuestion } : null}
       issue={live.issue ? { message: live.issue, onRetry: live.retryNow } : null}
       onSend={(text) => live.sendCandidate(text, "chat")}
     />
@@ -138,7 +140,13 @@ function LiveRoom({ initial }: { initial: LiveSession }) {
       onRestartRunner={live.restartRunner}
     />
   );
-  const problemPanel = <ProblemPanel problem={problem} hintsUsed={session.hintsUsed.length} />;
+  const problemPanel = (
+    <ProblemPanel
+      problem={problem}
+      hintsUsed={session.hintsUsed.length}
+      tailoredFor={session.settings.job ? { roleTitle: session.settings.job.roleTitle, matched: matchedTerms(session.settings.job, problem) } : null}
+    />
+  );
 
   const tabBtn = (active: boolean) =>
     `inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 px-2 text-sm font-medium uppercase tracking-wider lg:flex-none lg:px-3 ${active ? "border-b-[3px] border-amber text-amber" : "border-b-[3px] border-transparent text-mute hover:text-paper"}`;
@@ -283,6 +291,7 @@ function TopBar({ live, timeLow }: { live: LiveInterview; timeLow: boolean }) {
         <p className="truncate font-display text-sm font-bold leading-tight">{problem.title}</p>
         <p className="truncate text-xs text-mute">
           Codrill Live · {MODE_INFO[session.settings.mode].label}
+          {session.settings.job ? ` · ${session.settings.job.roleTitle}` : ""}
         </p>
       </div>
       <div
