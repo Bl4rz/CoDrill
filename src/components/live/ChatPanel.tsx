@@ -26,7 +26,7 @@ export interface Assist {
 const WORKING = ["approach", "implementation", "testing", "complexity", "followups"];
 
 const btn =
-  "inline-flex min-h-9 items-center gap-1.5 border-2 border-line px-2 text-xs font-medium hover:border-amber hover:text-amber disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex min-h-8 items-center gap-1 border-2 border-line px-1.5 text-xs font-medium hover:border-amber hover:text-amber disabled:cursor-not-allowed disabled:opacity-50";
 
 export function ChatPanel({
   messages,
@@ -65,8 +65,8 @@ export function ChatPanel({
 
   return (
     <section aria-label="Chat" className="flex h-full min-h-0 flex-col bg-ink-2">
-      <div className="flex flex-col gap-2 border-b-[3px] border-line bg-ink-3 px-3 py-2">
-        <h2 className="font-display text-sm font-bold uppercase tracking-widest">Chat</h2>
+      <div className="flex flex-col gap-2 border-b-[3px] border-line bg-ink-3 px-2 py-1.5">
+        <h2 className="sr-only">Chat</h2>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Ask the interviewer for help">
           {assist.mode === "learning" ? (
             <>

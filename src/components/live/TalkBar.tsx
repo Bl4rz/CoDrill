@@ -64,7 +64,7 @@ export function TalkBar({ loop, micOn, micWaiting, onEnableMic, disabled }: { lo
 
   const pressed = v.talking;
   return (
-    <div className="flex flex-col gap-2 border-t-[3px] border-line bg-ink-2 p-2" role="group" aria-label="Talk to the interviewer">
+    <div className="flex shrink-0 flex-col gap-1.5 border-t-[3px] border-line bg-ink-2 p-2" role="group" aria-label="Talk to the interviewer">
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -85,21 +85,26 @@ export function TalkBar({ loop, micOn, micWaiting, onEnableMic, disabled }: { lo
             }
           }}
           style={{ touchAction: "none", WebkitUserSelect: "none", userSelect: "none" }}
-          className={`inline-flex min-h-12 flex-1 items-center justify-center gap-2 border-[3px] px-3 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50 ${
+          className={`inline-flex min-h-11 w-full flex-1 items-center justify-center gap-2 border-[3px] px-3 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50 ${
             pressed ? "border-green bg-green text-ink" : v.speaking ? "border-amber bg-ink-3 text-amber" : "border-amber bg-amber text-ink hover:bg-amber-l"
           }`}
         >
           {micOn ? <MicIcon size={18} /> : <MicOffIcon size={18} />}
           <span>{label}</span>
         </button>
-        <p className="flex min-w-[8.5rem] items-center gap-1.5 text-xs text-mute" role="status" aria-live="polite" data-voice-phase={v.phase}>
-          <span
-            aria-hidden="true"
-            className={`inline-block size-2.5 shrink-0 ${v.phase === "listening" ? "bg-green" : v.phase === "hearing" ? "animate-pulse bg-green" : v.phase === "speaking" ? "bg-amber" : "bg-line"}`}
-          />
+      </div>
+
+      {micOn && !voiceBroken && (
+        <p className="flex items-center gap-1.5 text-xs text-mute" role="status" aria-live="polite" data-voice-phase={v.phase}>
+          <span aria-hidden="true" className={`inline-block size-2.5 shrink-0 ${v.phase === "listening" ? "bg-green" : v.phase === "hearing" ? "animate-pulse bg-green" : v.phase === "speaking" ? "bg-amber" : "bg-line"}`} />
           <span>{STATUS[v.phase]}</span>
         </p>
-      </div>
+      )}
+      {(!micOn || voiceBroken) && (
+        <p className="sr-only" role="status" aria-live="polite" data-voice-phase={v.phase}>
+          {STATUS[v.phase]}
+        </p>
+      )}
 
       {(v.notice || (v.unavailableReason && micOn)) && (
         <div role={v.notice?.kind === "error" || v.unavailableReason ? "alert" : "status"} className={`flex items-start justify-between gap-2 border-[3px] bg-ink px-2 py-1.5 text-xs ${v.notice?.kind === "error" || v.unavailableReason ? "border-red" : "border-line"}`}>
@@ -112,7 +117,7 @@ export function TalkBar({ loop, micOn, micWaiting, onEnableMic, disabled }: { lo
         </div>
       )}
 
-      {!micOn && !micWaiting && <p className="text-xs text-mute">Prefer to type? Use the box below. It works exactly the same.</p>}
+      {!micOn && !micWaiting && <p className="text-xs text-mute">Or just type below. It works the same.</p>}
     </div>
   );
 }

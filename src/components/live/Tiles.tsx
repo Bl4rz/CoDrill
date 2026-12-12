@@ -124,7 +124,7 @@ export interface CaptionLine {
 /** Live captions: what the interviewer is saying, or what the browser heard the candidate say. */
 export function Captions({ line }: { line: CaptionLine | null }) {
   return (
-    <div className="min-h-[3.25rem] border-[3px] border-line bg-shade px-3 py-2 text-sm leading-snug" role="status" aria-live="polite" aria-label="Live captions">
+    <div className="min-h-[2.5rem] border-[3px] border-line bg-shade px-3 py-1.5 text-sm leading-snug" role="status" aria-live="polite" aria-label="Live captions">
       {line ? (
         <p className={line.interim ? "text-mute" : "text-paper"}>
           <b className={line.speaker === "interviewer" ? "text-green" : "text-amber"}>{line.speaker === "interviewer" ? "Interviewer: " : "You: "}</b>

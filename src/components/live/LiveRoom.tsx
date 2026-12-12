@@ -66,6 +66,7 @@ function LiveRoom({ initial }: { initial: LiveSession }) {
   const router = useRouter();
   const fullscreen = useFullscreen();
   const desktop = useMediaQuery("(min-width: 1024px)");
+  const tall = useMediaQuery("(min-height: 720px)");
   const [workTab, setWorkTab] = useState<WorkTab>("code");
   const [mobileTab, setMobileTab] = useState<MobileTab>("code");
   const [voiceMenu, setVoiceMenu] = useState(false);
@@ -96,9 +97,9 @@ function LiveRoom({ initial }: { initial: LiveSession }) {
 
   const interviewerTile = (
     <div className="relative">
-      <InterviewerTile state={live.interviewerState} expression={live.expression} compact={!desktop} onInterrupt={live.voiceLoop.interrupt} />
+      <InterviewerTile state={live.interviewerState} expression={live.expression} compact={!desktop || !tall} onInterrupt={live.voiceLoop.interrupt} />
       <div className={`absolute right-2 top-2 ${desktop ? "w-[34%] min-w-[96px] max-w-[160px]" : "w-[96px]"}`}>
-        <SelfTile stream={media.videoStream} cam={media.cam} mic={media.mic} level={media.level} status={live.voiceLoop.view.phase === "listening" || live.voiceLoop.view.phase === "hearing" ? live.voiceLoop.view.phase : null} compact={!desktop} />
+        <SelfTile stream={media.videoStream} cam={media.cam} mic={media.mic} level={media.level} status={live.voiceLoop.view.phase === "listening" || live.voiceLoop.view.phase === "hearing" ? live.voiceLoop.view.phase : null} compact={!desktop || !tall} />
       </div>
     </div>
   );
