@@ -15,7 +15,7 @@ function session(over: Partial<LiveSession> = {}): LiveSession {
   return { ...s, ...over };
 }
 const result = (over: Partial<ClientTurnResult> = {}): ClientTurnResult => ({
-  message: "ok", phase: "introduction", transition: null, nextAction: "wait_for_candidate", visualId: null, observations: [], summary: "", hintLevel: 0, hintDenied: false, followupConsumed: false, degraded: false, ...over,
+  message: "ok", phase: "introduction", transition: null, nextAction: "wait_for_candidate", present: null, observations: [], summary: "", hintLevel: 0, hintDenied: false, followupConsumed: false, degraded: false, ...over,
 });
 function run(passed: number): RunResult {
   const tests = problem.tests.map((_, index) => ({ index, passed: index < passed, actual: "x", error: null, ms: 1 }));

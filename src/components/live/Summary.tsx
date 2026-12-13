@@ -8,6 +8,7 @@ import { MODE_INFO, TYPE_INFO, type LiveProblem, type LiveSession } from "@/lib/
 import { CRITERION_LABEL, latestByCriterion } from "@/lib/live/engine/state";
 import { PHASES, PHASE_INFO } from "@/lib/live/engine/phases";
 import type { FeedbackState } from "@/lib/live/useLiveInterview";
+import { StudySection } from "./StudySection";
 
 function transcriptText(session: LiveSession, problem: LiveProblem): string {
   const lines = [
@@ -165,6 +166,8 @@ export function Summary({
           </>
         )}
       </section>
+
+      <StudySection problem={problem} realistic={session.settings.mode === "realistic"} />
 
       <div className="flex flex-wrap items-center gap-3">
         <PixelButton onClick={onNew}>New interview</PixelButton>

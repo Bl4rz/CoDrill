@@ -4,7 +4,7 @@ import { z } from "zod";
 import { settingsSchema, workspaceSchema } from "../schemas";
 import { PHASES, type InterviewPhase } from "./phases";
 import { CRITERIA, RATINGS } from "./state";
-import { VISUAL_IDS } from "./visuals";
+import { PRESENT_KINDS, type PresentAction } from "../present/actions";
 import { EVENT_TYPES } from "./events";
 
 export const NEXT_ACTIONS = [
@@ -37,7 +37,8 @@ export const modelOutputSchema = z.object({
   message: z.string().trim().min(1).max(900),
   phase: phaseEnum,
   nextAction: z.enum(NEXT_ACTIONS),
-  visualId: z.enum(VISUAL_IDS).nullable().optional(),
+  /** Shape-checked separately (present/actions.ts), so a bad one is dropped without costing the whole turn */
+  present: z.unknown().optional(),
   observations: z.array(observationSchema).max(5).default([]),
   summary: z.string().trim().max(1200),
 });
@@ -53,7 +54,17 @@ export const MODEL_OUTPUT_TOOL = {
       message: { type: "string", description: "What you say out loud. Plain spoken sentences, at most three. No markdown and no code." },
       phase: { type: "string", enum: [...PHASES], description: "The phase the interview is in after your message." },
       nextAction: { type: "string", enum: [...NEXT_ACTIONS], description: "What you expect to happen next." },
-      visualId: { type: ["string", "null"], enum: [...VISUAL_IDS, null], description: "Optionally offer one visual demonstration from the list. Only when allowed. Otherwise null." },
+      present: {
+        type: ["object", "null"],
+        description: "Optionally put ONE thing on the shared panel, only from the list you were given this turn, with ids exactly as listed. Otherwise null. Never write a link or other text here.",
+        properties: {
+          kind: { type: "string", enum: [...PRESENT_KINDS] },
+          view: { type: ["string", "null"], enum: ["code", "whiteboard", null], description: "Only for kind=workspace" },
+          id: { type: ["string", "null"], description: "For visual, video, image and code_example: the id from the list" },
+        },
+        required: ["kind"],
+        additionalProperties: false,
+      },
       observations: {
         type: "array",
         maxItems: 5,
@@ -161,7 +172,8 @@ export interface TurnResult {
   proposedPhase: InterviewPhase;
   transition: { from: InterviewPhase; to: InterviewPhase; reason: string } | null;
   nextAction: NextAction;
-  visualId: (typeof VISUAL_IDS)[number] | null;
+  /** A validated, allowed action for the shared panel, or null */
+  present: PresentAction | null;
   observations: z.infer<typeof observationSchema>[];
   summary: string;
   /** Decided by the rules, not the model: what hint level this turn used (0 = none) */

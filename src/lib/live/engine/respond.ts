@@ -23,7 +23,8 @@ import { engineSystemPrompt, engineTurnPrompt, type PromptDecisions } from "./pr
 import type { ProblemRubric } from "./rubrics";
 import { MODEL_OUTPUT_TOOL, modelOutputSchema, type EngineTurnRequest, type ModelOutput, type TurnResult } from "./schema";
 import { MAX_SUMMARY_CHARS } from "./state";
-import { isVisualId, type VisualId } from "./visuals";
+import { parsePresent, type PresentAction } from "../present/actions";
+import { checkPresent, presentAllowance } from "../present/policy";
 
 export interface RespondOptions {
   provider: AiProvider;
@@ -31,8 +32,6 @@ export interface RespondOptions {
   maxOutputTokens: number;
   temperature?: number;
 }
-
-const WORKING_PHASES: InterviewPhase[] = ["approach", "implementation", "testing", "complexity", "followups"];
 
 /** A safe, neutral thing to say when a reply had to be thrown away. It reveals and claims nothing. */
 export function neutralProbe(phase: InterviewPhase): string {
@@ -137,11 +136,14 @@ export async function respondToTurn(req: EngineTurnRequest, problem: LiveProblem
   const poolFollowups = [rubric.followUps[0], ...(req.settings.job?.questions ?? []), ...rubric.followUps.slice(1)].filter((q): q is string => !!q);
   const nextFollowup = ["followups", "complexity"].includes(pre.phase) ? (poolFollowups[req.engine.followupsAsked] ?? null) : null;
 
-  const learning = req.settings.mode === "learning";
-  const visuals: VisualId[] =
-    learning && (WORKING_PHASES.includes(pre.phase) || (req.event.type === "help_requested" && (req.event.kind === "explain" || req.event.kind === "example")))
-      ? rubric.visuals
-      : [];
+  const allowance = presentAllowance({
+    mode: req.settings.mode,
+    phase: pre.phase,
+    helpKind: req.event.type === "help_requested" ? req.event.kind : null,
+    problemId: problem.id,
+    problemTopics: problem.topics,
+    rubricVisuals: rubric.visuals,
+  });
 
   const decisions: PromptDecisions = {
     phase: pre.phase,
@@ -149,7 +151,7 @@ export async function respondToTurn(req: EngineTurnRequest, problem: LiveProblem
     hint,
     hintText,
     offerHint: !(req.event.type === "help_requested") && shouldOfferHint(turnCtx),
-    visuals,
+    present: allowance,
     followup: nextFollowup,
   };
 
@@ -199,7 +201,7 @@ export async function respondToTurn(req: EngineTurnRequest, problem: LiveProblem
       model: opts.model,
       temperature: opts.temperature,
     });
-    out = { message: text, phase: pre.phase, nextAction: "wait_for_candidate", observations: [], summary: req.engine.summary, visualId: null };
+    out = { message: text, phase: pre.phase, nextAction: "wait_for_candidate", observations: [], summary: req.engine.summary, present: null };
   }
 
   const evaluate = (o: ModelOutput): Evaluation => {
@@ -241,8 +243,17 @@ export async function respondToTurn(req: EngineTurnRequest, problem: LiveProblem
   const finalPhase = reconciled.phase;
   if (out.phase !== finalPhase && !reconciled.reason.startsWith("time")) guards.push(`phase-held:${reconciled.reason}`);
 
-  const visualId = out.visualId && isVisualId(out.visualId) && visuals.includes(out.visualId) ? out.visualId : null;
-  if (out.visualId && !visualId) guards.push("removed-visual");
+  // Whatever the model put on the shared panel is checked twice: that it is a well-formed action naming something
+  // in the registry, and that the rules allow it right now (mode, phase, problem). If not, it is dropped.
+  let present: PresentAction | null = null;
+  const shown = parsePresent(out.present);
+  if (shown.ok) {
+    const allowed = checkPresent(shown.action, allowance);
+    if (allowed.ok) {
+      present = shown.action;
+      for (const n of shown.notes) guards.push(n);
+    } else guards.push(`removed-present:${allowed.reason}`);
+  } else if (shown.reason !== "none") guards.push(`removed-present:${shown.reason}`);
 
   const shared = req.workspace !== null;
   const observations = out.observations.slice(0, 4).map((o) => ({
@@ -269,7 +280,7 @@ export async function respondToTurn(req: EngineTurnRequest, problem: LiveProblem
         }
       : null,
     nextAction: out.nextAction,
-    visualId,
+    present,
     observations,
     summary,
     hintLevel: hint?.allowed && hint.level ? hint.level : 0,

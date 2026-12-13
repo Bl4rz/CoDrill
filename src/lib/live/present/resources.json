@@ -1,0 +1,244 @@
+{
+  "version": 1,
+  "resources": [
+    {
+      "id": "video-binary-search-intro",
+      "kind": "video",
+      "topic": "binary-search",
+      "difficulty": "beginner",
+      "title": "Introduction to binary search",
+      "description": "A short, plain introduction to halving a sorted list to find a value.",
+      "url": "https://www.youtube.com/watch?v=6ysjqCUv3K4",
+      "videoId": "6ysjqCUv3K4",
+      "attribution": {
+        "author": "CS Dojo",
+        "source": "YouTube",
+        "license": "Standard YouTube licence. Embedded with the official player, not copied."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "youtube-oembed",
+        "note": "Public and embeddable when checked. A person has not reviewed the content."
+      },
+      "verifiedTitle": "Introduction to Binary Search (Data Structures & Algorithms #10)"
+    },
+    {
+      "id": "video-binary-search-code",
+      "kind": "video",
+      "topic": "binary-search",
+      "difficulty": "intermediate",
+      "title": "Binary search: theory and code",
+      "description": "Explains the idea, compares it with linear search, then writes the code and derives the running time.",
+      "url": "https://www.youtube.com/watch?v=f6UU7V3szVw",
+      "videoId": "f6UU7V3szVw",
+      "attribution": {
+        "author": "Kunal Kushwaha",
+        "source": "YouTube",
+        "license": "Standard YouTube licence. Embedded with the official player, not copied."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "youtube-oembed",
+        "note": "Public and embeddable when checked. A person has not reviewed the content."
+      },
+      "verifiedTitle": "Binary Search Algorithm - Theory + Code"
+    },
+    {
+      "id": "video-hash-table-python",
+      "kind": "video",
+      "topic": "hash-maps",
+      "difficulty": "beginner",
+      "title": "Hash tables in Python",
+      "description": "Builds a hash table in Python and compares it with an array, including the running time.",
+      "url": "https://www.youtube.com/watch?v=ea8BRGxGmlA",
+      "videoId": "ea8BRGxGmlA",
+      "attribution": {
+        "author": "codebasics",
+        "source": "YouTube",
+        "license": "Standard YouTube licence. Embedded with the official player, not copied."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "youtube-oembed",
+        "note": "Public and embeddable when checked. A person has not reviewed the content."
+      },
+      "verifiedTitle": "Hash Table - Data Structures & Algorithms Tutorials In Python #5"
+    },
+    {
+      "id": "video-hash-table-visual",
+      "kind": "video",
+      "topic": "hash-maps",
+      "difficulty": "beginner",
+      "title": "Hash tables, visualized",
+      "description": "A visual explanation of buckets, collisions and why lookups are fast.",
+      "url": "https://www.youtube.com/watch?v=eUbSeqLMyHg",
+      "videoId": "eUbSeqLMyHg",
+      "attribution": {
+        "author": "Generalist Programmer",
+        "source": "YouTube",
+        "license": "Standard YouTube licence. Embedded with the official player, not copied."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "youtube-oembed",
+        "note": "Public and embeddable when checked. A person has not reviewed the content."
+      },
+      "verifiedTitle": "Hash Tables, Visualized (How O(1) Lookups Work)"
+    },
+    {
+      "id": "video-linked-list-illustrated",
+      "kind": "video",
+      "topic": "linked-lists",
+      "difficulty": "beginner",
+      "title": "Linked lists, illustrated",
+      "description": "An illustrated introduction to nodes, pointers and how a list is traversed.",
+      "url": "https://www.youtube.com/watch?v=odW9FU8jPRQ",
+      "videoId": "odW9FU8jPRQ",
+      "attribution": {
+        "author": "the roadmap",
+        "source": "YouTube",
+        "license": "Standard YouTube licence. Embedded with the official player, not copied."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "youtube-oembed",
+        "note": "Public and embeddable when checked. A person has not reviewed the content."
+      },
+      "verifiedTitle": "Linked List Data Structure | Illustrated Data Structures"
+    },
+    {
+      "id": "video-linked-list-types",
+      "kind": "video",
+      "topic": "linked-lists",
+      "difficulty": "intermediate",
+      "title": "Singly, doubly and circular linked lists",
+      "description": "Covers nodes, the head pointer and the three common kinds of linked list.",
+      "url": "https://www.youtube.com/watch?v=RiO656K4h58",
+      "videoId": "RiO656K4h58",
+      "attribution": {
+        "author": "The Stack Frame",
+        "source": "YouTube",
+        "license": "Standard YouTube licence. Embedded with the official player, not copied."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "youtube-oembed",
+        "note": "Public and embeddable when checked. A person has not reviewed the content."
+      },
+      "verifiedTitle": "Linked List  Data Structure | Singly, Doubly & Circular | DSA"
+    },
+    {
+      "id": "video-recursion-visual",
+      "kind": "video",
+      "topic": "recursion",
+      "difficulty": "beginner",
+      "title": "Recursion, visually",
+      "description": "Shows recursion as a stack of calls, with base cases and how results come back.",
+      "url": "https://www.youtube.com/watch?v=CfvjW3O-P4E",
+      "videoId": "CfvjW3O-P4E",
+      "attribution": {
+        "author": "Generalist Programmer",
+        "source": "YouTube",
+        "license": "Standard YouTube licence. Embedded with the official player, not copied."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "youtube-oembed",
+        "note": "Public and embeddable when checked. A person has not reviewed the content."
+      },
+      "verifiedTitle": "Recursion, Visually (It's Just a Stack)"
+    },
+    {
+      "id": "video-recursion-call-stack",
+      "kind": "video",
+      "topic": "recursion",
+      "difficulty": "beginner",
+      "title": "Recursion and the call stack",
+      "description": "A short dry run of a recursive function, line by line.",
+      "url": "https://www.youtube.com/watch?v=E2ps53pkEAo",
+      "videoId": "E2ps53pkEAo",
+      "attribution": {
+        "author": "James Peralta",
+        "source": "YouTube",
+        "license": "Standard YouTube licence. Embedded with the official player, not copied."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "youtube-oembed",
+        "note": "Public and embeddable when checked. A person has not reviewed the content."
+      },
+      "verifiedTitle": "Recursion/Call Stack Explained"
+    },
+    {
+      "id": "image-binary-search-halving",
+      "kind": "image",
+      "topic": "binary-search",
+      "difficulty": "beginner",
+      "title": "Binary search halves the list",
+      "description": "Each guess throws away half of what is left.",
+      "src": "/learn/binary-search-halving.svg",
+      "alt": "A row of ten sorted numbers. The middle one is checked, then the left half is crossed out, leaving five, then two, then one.",
+      "attribution": {
+        "author": "Codrill",
+        "source": "Original illustration made for Codrill",
+        "license": "Part of Codrill. Served from this site."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "in-repo",
+        "note": "A file in this project."
+      }
+    },
+    {
+      "id": "image-hash-buckets",
+      "kind": "image",
+      "topic": "hash-maps",
+      "difficulty": "beginner",
+      "title": "A hash map is a row of buckets",
+      "description": "A key is turned into a bucket number, and keys that land together share a chain.",
+      "src": "/learn/hash-buckets.svg",
+      "alt": "Four keys are each sent by an arrow to one of seven numbered buckets. Two keys land in the same bucket and form a short chain.",
+      "attribution": {
+        "author": "Codrill",
+        "source": "Original illustration made for Codrill",
+        "license": "Part of Codrill. Served from this site."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "in-repo",
+        "note": "A file in this project."
+      }
+    },
+    {
+      "id": "image-linked-list-nodes",
+      "kind": "image",
+      "topic": "linked-lists",
+      "difficulty": "beginner",
+      "title": "A linked list is nodes with arrows",
+      "description": "Each node holds a value and a pointer to the next node. The last one points to nothing.",
+      "src": "/learn/linked-list-nodes.svg",
+      "alt": "Four boxes in a row, each with a value and an arrow to the next box. A label marks the first box as head and the last arrow points to none.",
+      "attribution": {
+        "author": "Codrill",
+        "source": "Original illustration made for Codrill",
+        "license": "Part of Codrill. Served from this site."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "in-repo",
+        "note": "A file in this project."
+      }
+    }
+  ]
+}

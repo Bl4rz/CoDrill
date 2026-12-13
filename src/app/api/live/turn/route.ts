@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
       phase: result.phase,
       transition: result.transition,
       nextAction: result.nextAction,
-      visualId: result.visualId,
+      present: result.present,
       observations: result.observations,
       summary: result.summary,
       hintLevel: result.hintLevel,
