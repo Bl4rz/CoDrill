@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ChatMessage, InterviewMode } from "@/lib/live/types";
 import type { InterviewPhase } from "@/lib/live/engine/phases";
-import { isVisualId, VISUALS, type VisualId } from "@/lib/live/engine/visuals";
+import { describePresent, type PresentAction } from "@/lib/live/present/actions";
 import type { ReactNode } from "react";
 import { BulbIcon, RefreshIcon, SendIcon } from "./icons";
 
@@ -20,7 +20,7 @@ export interface Assist {
   onMoveOn: () => void;
   onSubmitExplanation: () => void;
   onNextQuestion: () => void;
-  onShowVisual: (id: VisualId) => void;
+  onShowPresent: (action: PresentAction) => void;
 }
 
 const WORKING = ["approach", "implementation", "testing", "complexity", "followups"];
@@ -116,9 +116,9 @@ export function ChatPanel({
                     {m.speaker === "candidate" ? `You${m.via === "voice" ? " (voice)" : ""}` : "Interviewer"}
                   </p>
                   <p className="whitespace-pre-wrap break-words">{m.text}</p>
-                  {m.visualId && isVisualId(m.visualId) && (
-                    <button type="button" onClick={() => assist.onShowVisual(m.visualId as VisualId)} className="mt-2 inline-flex min-h-9 items-center border-2 border-ink px-2 text-xs font-bold hover:bg-ink hover:text-paper">
-                      Show: {VISUALS[m.visualId as VisualId].title}
+                  {m.present && m.present.kind !== "close" && (m.present.kind === "workspace" || assist.mode === "learning") && (
+                    <button type="button" onClick={() => assist.onShowPresent(m.present as PresentAction)} className="mt-2 inline-flex min-h-9 items-center border-2 border-ink px-2 text-xs font-bold hover:bg-ink hover:text-paper">
+                      {m.present.kind === "workspace" ? describePresent(m.present) : `Show: ${describePresent(m.present)}`}
                     </button>
                   )}
                 </div>

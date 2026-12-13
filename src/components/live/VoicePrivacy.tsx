@@ -34,6 +34,9 @@ export function VoicePrivacy({ compact = false }: { compact?: boolean }) {
           <li>
             <b className="text-paper">The interviewer&apos;s spoken voice</b> (unless you use Better voice or your browser&apos;s own voice) is made by a text-to-speech service that receives only the interviewer&apos;s words, never yours.
           </li>
+          <li>
+            <b className="text-paper">A video in the Learn tab</b> is loaded from YouTube only when you press Play. YouTube then sees your IP address and browser details, like any video. Nothing from your interview is sent to it. The demonstrations, illustrations and code examples are part of Codrill and contact nothing.
+          </li>
         </ul>
       </section>
 

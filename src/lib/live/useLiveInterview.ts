@@ -19,7 +19,7 @@ import { recordRun, type Facts } from "./engine/facts";
 import { defaultNext, phaseIndex, type InterviewPhase } from "./engine/phases";
 import { idleCheckInDue, shouldCallModel, silenceBeforeSendingMs, timePolicy } from "./engine/policy";
 import { enterPhase } from "./engine/state";
-import type { VisualId } from "./engine/visuals";
+import { parsePresent, type PresentAction } from "./present/actions";
 import type { LiveFeedback } from "./schemas";
 import type { ChatMessage, LiveProblem, LiveSession, RunResult, Speaker, Stroke } from "./types";
 import type { CaptionLine, InterviewerState } from "@/components/live/Tiles";
@@ -44,7 +44,12 @@ export type FeedbackState =
   | { status: "ready"; data: LiveFeedback }
   | { status: "error"; message: string };
 
-export function useLiveInterview(initial: LiveSession) {
+export interface LiveInterviewOptions {
+  /** Called when the interviewer puts something on the shared panel (already validated). The room decides how to show it. */
+  onPresent?: (action: PresentAction, ctx: { typing: boolean }) => void;
+}
+
+export function useLiveInterview(initial: LiveSession, options: LiveInterviewOptions = {}) {
   const [session, setSession] = useState<LiveSession>(() => hydrateSession(initial));
   const sessionRef = useRef(session);
   /** Every change to the session goes through here, so the ref and the screen never disagree. */
@@ -80,7 +85,12 @@ export function useLiveInterview(initial: LiveSession) {
   const [captionsOn, setCaptionsOn] = useState(true);
   const [saveFailed, setSaveFailed] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackState>({ status: "idle" });
-  const [visualOpen, setVisualOpen] = useState<VisualId | null>(null);
+  const onPresentRef = useRef(options.onPresent);
+  useEffect(() => {
+    onPresentRef.current = options.onPresent;
+  }, [options.onPresent]);
+  /** When the candidate last changed their code, so the interviewer never pulls the editor away mid-sentence */
+  const lastEditAt = useRef(0);
 
   const inflight = useRef(false);
   const queue = useRef<Pending[]>([]);
@@ -170,13 +180,17 @@ export function useLiveInterview(initial: LiveSession) {
         lastSeenCode.current = seenCode;
         retryCount.current = 0;
         failed.current = null;
+        // The server already validated this. Checking again costs nothing and means nothing unchecked is ever shown.
+        const shown = parsePresent(data.present);
+        const present = shown.ok ? shown.action : undefined;
         commit((cur) => ({
           ...cur,
-          messages: [...cur.messages, { id: uid(), speaker: "interviewer", text: data.message, at: Date.now(), visualId: data.visualId ?? undefined }],
+          messages: [...cur.messages, { id: uid(), speaker: "interviewer", text: data.message, at: Date.now(), present }],
           engine: { ...applyTurnResult(cur.engine!, data, Date.now()), lastCheckInAt: pending.event.type === "idle_checkin" ? Date.now() : cur.engine!.lastCheckInAt },
         }));
         speakRef.current(data.message);
-        if (data.visualId) setVisualOpen(data.visualId as VisualId);
+        // typing: the candidate changed their code a moment ago, so the room should not pull the editor away.
+        if (present) onPresentRef.current?.(present, { typing: Date.now() - lastEditAt.current < 4000 });
       } catch (err) {
         failed.current = pending;
         const limited = err instanceof ApiError && (err.reason === "daily_limit" || err.reason === "capacity");
@@ -360,7 +374,13 @@ export function useLiveInterview(initial: LiveSession) {
   }, [online, runnerStatus, runner]);
 
   // Typing changes the code and the "last active" time locally. It never causes a request.
-  const setCode = useCallback((code: string) => commit((s) => ({ ...s, code, engine: { ...s.engine!, lastActivityAt: Date.now() } })), [commit]);
+  const setCode = useCallback(
+    (code: string) => {
+      lastEditAt.current = Date.now();
+      commit((s) => ({ ...s, code, engine: { ...s.engine!, lastActivityAt: Date.now() } }));
+    },
+    [commit],
+  );
 
   const finishRun = useCallback((result: RunResult) => setLastResult(result), []);
 
@@ -576,10 +596,6 @@ export function useLiveInterview(initial: LiveSession) {
     setCaptionsOn,
     interviewerState,
     expression,
-    // visuals
-    visualOpen,
-    openVisual: (id: VisualId) => setVisualOpen(id),
-    closeVisual: () => setVisualOpen(null),
     // mic
     toggleMic,
     // code

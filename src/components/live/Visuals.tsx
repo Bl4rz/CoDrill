@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { VISUALS, type VisualId } from "@/lib/live/engine/visuals";
+import type { VisualId } from "@/lib/live/engine/visuals";
 
 // Fixed, interactive demonstrations the interviewer can offer in Learning mode. Each one is a small stepper or
 // slider with no network and nothing from a model: the model can only name one from the list, never draw one.
@@ -272,7 +272,7 @@ function OffByOne() {
   );
 }
 
-const COMPONENTS: Record<VisualId, () => ReactNode> = {
+const COMPONENTS: Partial<Record<VisualId, () => ReactNode>> = {
   "hash-lookup": HashLookup,
   "sliding-window": SlidingWindow,
   "two-pointer-merge": TwoPointerMerge,
@@ -281,25 +281,8 @@ const COMPONENTS: Record<VisualId, () => ReactNode> = {
   "off-by-one": OffByOne,
 };
 
-/** One demonstration, full panel with a title and a close button. */
-export function VisualPanel({ id, onClose }: { id: VisualId; onClose: () => void }) {
+/** One of the fixed, older demonstrations. The newer step-by-step ones are in present/. */
+export function LegacyVisual({ id }: { id: VisualId }) {
   const Body = COMPONENTS[id];
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/90 p-4" role="dialog" aria-modal="true" aria-labelledby="visual-title">
-      <div className="pixel-panel flex max-h-[90dvh] w-full max-w-xl flex-col gap-4 overflow-y-auto p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 id="visual-title" className="pixel-heading text-xl">
-              {VISUALS[id].title}
-            </h2>
-            <p className="text-sm text-mute">{VISUALS[id].blurb}</p>
-          </div>
-          <button type="button" onClick={onClose} className="min-h-11 shrink-0 border-[3px] border-line px-3 font-medium hover:border-amber" autoFocus>
-            Close
-          </button>
-        </div>
-        <Body />
-      </div>
-    </div>
-  );
+  return Body ? <Body /> : null;
 }

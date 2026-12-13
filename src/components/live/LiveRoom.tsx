@@ -19,7 +19,8 @@ import { EditorPanel } from "./EditorPanel";
 import { BoardIcon, BookIcon, ChatIcon, ClockIcon, CodeIcon } from "./icons";
 import { PhaseBar } from "./PhaseBar";
 import { ProblemPanel } from "./ProblemPanel";
-import { VisualPanel } from "./Visuals";
+import { PresentationPanel } from "./present/PresentationPanel";
+import type { PresentAction } from "@/lib/live/present/actions";
 import { SplitPane } from "./SplitPane";
 import { Summary } from "./Summary";
 import { Captions, InterviewerTile, SelfTile } from "./Tiles";
@@ -30,8 +31,8 @@ const clock = (ms: number) => {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 };
 
-type WorkTab = "code" | "board";
-type MobileTab = "problem" | "code" | "board" | "chat";
+type WorkTab = "code" | "board" | "learn";
+type MobileTab = "problem" | "code" | "board" | "learn" | "chat";
 
 /** Reads the saved interview. Sharing is never restored: it has to be switched on again after a reload. */
 export function LiveRoomLoader() {
@@ -62,13 +63,55 @@ export function LiveRoomLoader() {
 }
 
 function LiveRoom({ initial }: { initial: LiveSession }) {
-  const live = useLiveInterview(initial);
-  const router = useRouter();
-  const fullscreen = useFullscreen();
-  const desktop = useMediaQuery("(min-width: 1024px)");
-  const tall = useMediaQuery("(min-height: 720px)");
+  const learning = initial.settings.mode === "learning";
   const [workTab, setWorkTab] = useState<WorkTab>("code");
   const [mobileTab, setMobileTab] = useState<MobileTab>("code");
+  /** What is on the shared presentation panel, and who put it there */
+  const [learn, setLearn] = useState<{ action: PresentAction | null; from: "interviewer" | "you" }>({ action: null, from: "you" });
+  /** Where "Back" goes. The editor and the whiteboard stay mounted, so nothing in them is lost by looking away. */
+  const [backTo, setBackTo] = useState<"code" | "board">("code");
+  const [learnBadge, setLearnBadge] = useState(false);
+  const desktop = useMediaQuery("(min-width: 1024px)");
+  const tabsRef = useRef<{ current: WorkTab | MobileTab }>({ current: "code" });
+  useEffect(() => {
+    tabsRef.current = { current: desktop ? workTab : mobileTab };
+  });
+
+  /** The interviewer (or a chat button) asks to show something. Validated before it ever gets here. */
+  const present = useRef<(action: PresentAction, ctx: { typing: boolean }) => void>(() => {});
+  useEffect(() => {
+    present.current = (action, ctx) => {
+      const showTab = (t: "code" | "board" | "learn") => {
+        setWorkTab(t);
+        setMobileTab(t);
+      };
+      const w = tabsRef.current.current;
+      if (action.kind === "workspace") {
+        // Moving to the whiteboard while they are typing would pull the editor out from under them. The chat button stays.
+        if (action.view === "whiteboard" && ctx.typing) return;
+        showTab(action.view === "whiteboard" ? "board" : "code");
+        setLearnBadge(false);
+        return;
+      }
+      if (action.kind === "close") {
+        if (w === "learn") showTab(backTo);
+        return;
+      }
+      if (!learning) return; // only Learning mode has a teaching panel
+      setLearn({ action, from: "interviewer" });
+      if (ctx.typing) {
+        setLearnBadge(true);
+        return;
+      }
+      if (w !== "learn") setBackTo(w === "board" ? "board" : "code");
+      setLearnBadge(false);
+      showTab("learn");
+    };
+  });
+  const live = useLiveInterview(initial, { onPresent: (a, c) => present.current(a, c) });
+  const router = useRouter();
+  const fullscreen = useFullscreen();
+  const tall = useMediaQuery("(min-height: 720px)");
   const [voiceMenu, setVoiceMenu] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
 
@@ -120,7 +163,7 @@ function LiveRoom({ initial }: { initial: LiveSession }) {
         onMoveOn: live.moveOn,
         onSubmitExplanation: live.submitExplanation,
         onNextQuestion: live.askNextQuestion,
-        onShowVisual: live.openVisual,
+        onShowPresent: (a: PresentAction) => present.current(a, { typing: false }),
       }}
       talk={
         <TalkBar
@@ -149,6 +192,29 @@ function LiveRoom({ initial }: { initial: LiveSession }) {
     />
   );
   const board = <Whiteboard strokes={session.strokes} onChange={live.setStrokes} readOnly={false} />;
+  const openLearnTab = () => {
+    const cur = desktop ? workTab : mobileTab;
+    if (cur !== "learn") setBackTo(cur === "board" ? "board" : "code");
+    setLearnBadge(false);
+    setWorkTab("learn");
+    setMobileTab("learn");
+  };
+  const backFromLearn = () => {
+    setWorkTab(backTo);
+    setMobileTab(backTo);
+  };
+  const learnPanel = learning ? (
+    <PresentationPanel
+      action={learn.action}
+      from={learn.from}
+      onChange={(a) => setLearn({ action: a, from: "you" })}
+      onBack={backFromLearn}
+      backLabel={backTo === "board" ? "Back to whiteboard" : "Back to your code"}
+      active={desktop ? workTab === "learn" : mobileTab === "learn"}
+      problemId={problem.id}
+    />
+  ) : null;
+  const learnDot = learnBadge ? <span className="ml-1 inline-block h-2 w-2 bg-amber" role="img" aria-label="The interviewer shared something" /> : null;
   const consolePanel = (
     <ConsolePanel
       problem={problem}
@@ -169,8 +235,23 @@ function LiveRoom({ initial }: { initial: LiveSession }) {
   );
 
   const tabBtn = (active: boolean) =>
-    `inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 px-2 text-sm font-medium uppercase tracking-wider lg:flex-none lg:px-3 ${active ? "border-b-[3px] border-amber text-amber" : "border-b-[3px] border-transparent text-mute hover:text-paper"}`;
+    `inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 px-2 text-sm font-medium uppercase tracking-wider max-sm:px-1 max-sm:text-xs max-sm:tracking-normal min-[341px]:max-[430px]:[&>svg]:hidden lg:flex-none lg:px-3 ${active ? "border-b-[3px] border-amber text-amber" : "border-b-[3px] border-transparent text-mute hover:text-paper"}`;
 
+  const workTabs = (
+    <div role="tablist" aria-label="Workspace" className="flex border-b-[3px] border-line bg-ink-3 px-2">
+      <button role="tab" type="button" aria-selected={workTab === "code"} onClick={() => setWorkTab("code")} className={tabBtn(workTab === "code")}>
+        <CodeIcon size={16} /> Code
+      </button>
+      <button role="tab" type="button" aria-selected={workTab === "board"} onClick={() => setWorkTab("board")} className={tabBtn(workTab === "board")}>
+        <BoardIcon size={16} /> Whiteboard
+      </button>
+      {learning && (
+        <button role="tab" type="button" aria-selected={workTab === "learn"} onClick={openLearnTab} className={tabBtn(workTab === "learn")}>
+          <BookIcon size={16} /> Learn{learnDot}
+        </button>
+      )}
+    </div>
+  );
   return (
     <div className="flex h-dvh flex-col bg-ink text-paper">
       <TopBar live={live} timeLow={timeLow} />
@@ -196,29 +277,33 @@ function LiveRoom({ initial }: { initial: LiveSession }) {
                 label="Resize the side panel"
                 className="h-full w-full"
                 a={
-                  <SplitPane
-                    direction="column"
-                    initial={64}
-                    min={25}
-                    max={85}
-                    label="Resize the console"
-                    className="h-full w-full"
-                    a={
-                      <div className="flex h-full min-h-0 flex-col">
-                        <div role="tablist" aria-label="Workspace" className="flex border-b-[3px] border-line bg-ink-3 px-2">
-                          <button role="tab" type="button" aria-selected={workTab === "code"} onClick={() => setWorkTab("code")} className={tabBtn(workTab === "code")}>
-                            <CodeIcon size={16} /> Code
-                          </button>
-                          <button role="tab" type="button" aria-selected={workTab === "board"} onClick={() => setWorkTab("board")} className={tabBtn(workTab === "board")}>
-                            <BoardIcon size={16} /> Whiteboard
-                          </button>
-                        </div>
-                        <div className={workTab === "code" ? "min-h-0 flex-1" : "hidden"}>{editor}</div>
-                        <div className={workTab === "board" ? "min-h-0 flex-1" : "hidden"}>{board}</div>
+                  <div className="h-full min-h-0">
+                    {/* The editor, whiteboard and console stay mounted while the Learn tab is open, so nothing in them is lost. */}
+                    <div className={workTab === "learn" ? "hidden" : "h-full"}>
+                      <SplitPane
+                        direction="column"
+                        initial={64}
+                        min={25}
+                        max={85}
+                        label="Resize the console"
+                        className="h-full w-full"
+                        a={
+                          <div className="flex h-full min-h-0 flex-col">
+                            {workTabs}
+                            <div className={workTab === "code" ? "min-h-0 flex-1" : "hidden"}>{editor}</div>
+                            <div className={workTab === "board" ? "min-h-0 flex-1" : "hidden"}>{board}</div>
+                          </div>
+                        }
+                        b={consolePanel}
+                      />
+                    </div>
+                    {learning && (
+                      <div className={workTab === "learn" ? "flex h-full min-h-0 flex-col" : "hidden"}>
+                        {workTabs}
+                        <div className="min-h-0 flex-1">{learnPanel}</div>
                       </div>
-                    }
-                    b={consolePanel}
-                  />
+                    )}
+                  </div>
                 }
                 b={
                   <div className="flex h-full min-h-0 flex-col gap-2 bg-ink-2 p-2">
@@ -244,12 +329,14 @@ function LiveRoom({ initial }: { initial: LiveSession }) {
                   ["problem", "Problem", <BookIcon key="p" size={16} />],
                   ["code", "Code", <CodeIcon key="c" size={16} />],
                   ["board", "Board", <BoardIcon key="b" size={16} />],
+                  ...(learning ? [["learn", "Learn", <BookIcon key="l" size={16} />] as const] : []),
                   ["chat", "Chat", <ChatIcon key="t" size={16} />],
                 ] as const
               ).map(([id, label, icon]) => (
-                <button key={id} role="tab" type="button" aria-selected={mobileTab === id} onClick={() => setMobileTab(id)} className={tabBtn(mobileTab === id)}>
+                <button key={id} role="tab" type="button" aria-selected={mobileTab === id} onClick={() => (id === "learn" ? openLearnTab() : setMobileTab(id))} className={tabBtn(mobileTab === id)}>
                   {icon}
                   <span className="max-[340px]:sr-only">{label}</span>
+                  {id === "learn" && learnDot}
                 </button>
               ))}
             </div>
@@ -259,6 +346,7 @@ function LiveRoom({ initial }: { initial: LiveSession }) {
                 <SplitPane direction="column" initial={62} min={25} max={85} label="Resize the console" className="h-full w-full" a={editor} b={consolePanel} />
               </div>
               <div className={mobileTab === "board" ? "h-full" : "hidden"}>{board}</div>
+              {learning && <div className={mobileTab === "learn" ? "h-full" : "hidden"}>{learnPanel}</div>}
               <div className={mobileTab === "chat" ? "h-full" : "hidden"}>{chat}</div>
             </div>
           </div>
@@ -287,8 +375,6 @@ function LiveRoom({ initial }: { initial: LiveSession }) {
           onEnd={() => setConfirmEnd(true)}
         />
       </div>
-
-      {live.visualOpen && <VisualPanel id={live.visualOpen} onClose={live.closeVisual} />}
 
       {confirmEnd && (
         <ConfirmEnd

@@ -120,6 +120,7 @@ export interface RunResult {
 
 import type { EngineState } from "./engine/state";
 import type { Facts } from "./engine/facts";
+import type { PresentAction } from "./present/actions";
 
 export type Speaker = "interviewer" | "candidate" | "system";
 
@@ -130,8 +131,8 @@ export interface ChatMessage {
   at: number;
   /** How a candidate message was entered */
   via?: "voice" | "chat";
-  /** An interviewer message may offer a visual demonstration from the closed list in engine/visuals.ts */
-  visualId?: string;
+  /** What the interviewer put on the shared panel with this message: a validated action naming something in the registries (present/actions.ts) */
+  present?: PresentAction;
 }
 
 /** What the interviewer is allowed to know about the editor. Only exists while the workspace is shared. */

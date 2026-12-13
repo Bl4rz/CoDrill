@@ -17,7 +17,8 @@ export interface ClientTurnResult {
   phase: InterviewPhase;
   transition: { from: InterviewPhase; to: InterviewPhase; reason: string } | null;
   nextAction: string;
-  visualId: string | null;
+  /** Re-validated by the browser before use */
+  present: unknown;
   observations: { criterion: string; rating: string; evidence: string; note: string }[];
   summary: string;
   hintLevel: 0 | 1 | 2 | 3;
