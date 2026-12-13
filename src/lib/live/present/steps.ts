@@ -377,3 +377,348 @@ export function recursionSteps(p: RecParams): Step<RecView>[] {
   });
   return steps;
 }
+
+// ---------------------------------------------------------------------------------------------------- sorting
+
+export const SORT_ALGOS = ["bubble", "insertion", "merge", "quick"] as const;
+export type SortAlgo = (typeof SORT_ALGOS)[number];
+/** Few enough items that a run is a few dozen steps, not a few hundred. */
+export const SORT_LIMITS = { min: 3, max: 10 } as const;
+
+export interface SortParams {
+  algo: SortAlgo;
+  array: number[];
+}
+export interface SortView {
+  algo: SortAlgo;
+  arr: number[];
+  /** Positions being compared this step */
+  compare: number[];
+  /** Positions that were just swapped or written */
+  moved: number[];
+  /** Positions that are in order: final places for bubble and quick, the sorted front part for insertion, merged ranges for merge */
+  inOrder: number[];
+  /** Quick sort: where the pivot is */
+  pivot: number | null;
+  /** Quick sort: small values have been gathered before this position */
+  boundary: number | null;
+  /** Merge sort: the range being split or merged */
+  range: [number, number] | null;
+  /** Merge sort: the two sorted halves being merged, and how far into each we are */
+  halves: { left: number[]; right: number[]; li: number; ri: number } | null;
+  comparisons: number;
+  moves: number;
+  done: boolean;
+}
+
+export const SORT_DEFAULT: SortParams = { algo: "bubble", array: [5, 2, 9, 1, 7, 3] };
+
+export const SORT_NAME: Record<SortAlgo, string> = { bubble: "Bubble sort", insertion: "Insertion sort", merge: "Merge sort", quick: "Quick sort" };
+
+const SORT_COST: Record<SortAlgo, string> = {
+  bubble: "Bubble sort does about n squared comparisons, so it is O(n²). It is fine to learn from and too slow for big lists. With an early exit it takes only one pass on a list that is already in order.",
+  insertion: "Insertion sort is O(n²) on a jumbled list, but close to O(n) when the list is nearly in order, because each item only slides a short way. That is why real libraries use it for small or nearly sorted pieces.",
+  merge: "Merge sort splits the list about log n times and merges n items at each level, so it is O(n log n) every time, in the best and worst case. The price is O(n) extra space for the merged copies.",
+  quick: "Quick sort is O(n log n) on average, and O(n²) in the worst case, for example when the pivot is always the smallest or largest value (this version, which picks the last item, does that on a list already in order). It sorts in place, so it needs almost no extra space.",
+};
+
+export function sortSteps(p: SortParams): Step<SortView>[] {
+  const a = [...p.array];
+  const n = a.length;
+  const steps: Step<SortView>[] = [];
+  const inOrder = new Set<number>();
+  let comparisons = 0;
+  let moves = 0;
+
+  const push = (
+    title: string,
+    explain: string,
+    o: { compare?: number[]; moved?: number[]; pivot?: number | null; boundary?: number | null; range?: [number, number] | null; halves?: SortView["halves"]; done?: boolean } = {},
+  ) =>
+    steps.push({
+      title,
+      explain,
+      view: {
+        algo: p.algo,
+        arr: [...a],
+        compare: o.compare ?? [],
+        moved: o.moved ?? [],
+        inOrder: [...inOrder].sort((x, y) => x - y),
+        pivot: o.pivot ?? null,
+        boundary: o.boundary ?? null,
+        range: o.range ?? null,
+        halves: o.halves ?? null,
+        comparisons,
+        moves,
+        done: o.done ?? false,
+      },
+    });
+  const swap = (i: number, j: number) => {
+    [a[i], a[j]] = [a[j], a[i]];
+    moves++;
+  };
+
+  push(
+    "Start",
+    p.algo === "bubble"
+      ? `${n} numbers in a jumbled order. Bubble sort walks along the list comparing neighbours and swapping any pair that is the wrong way round. After each pass the biggest remaining value has "bubbled" to the end.`
+      : p.algo === "insertion"
+        ? `${n} numbers in a jumbled order. Insertion sort works like sorting playing cards in your hand: keep a sorted part at the front, take the next item, and slide it left until it fits. (Code usually shifts the bigger items right instead of swapping; it does the same job with fewer writes.)`
+        : p.algo === "merge"
+          ? `${n} numbers in a jumbled order. Merge sort cuts the list in half again and again until every piece is a single item (which is trivially in order), then merges pieces back together, always taking the smaller front item.`
+          : `${n} numbers in a jumbled order. Quick sort picks one value, the pivot, and rearranges the list so smaller values are on its left and bigger ones on its right. That puts the pivot in its final place. Then it does the same to each side.`,
+  );
+
+  if (p.algo === "bubble") {
+    for (let end = n - 1; end >= 1; end--) {
+      let swapped = false;
+      for (let i = 0; i < end; i++) {
+        comparisons++;
+        const bigger = a[i] > a[i + 1];
+        push("Compare neighbours", `Compare ${a[i]} and ${a[i + 1]}. ${bigger ? `${a[i]} is bigger, so they are in the wrong order.` : `${a[i]} is not bigger, so they are already in order. Leave them.`}`, { compare: [i, i + 1] });
+        if (bigger) {
+          const [x, y] = [a[i], a[i + 1]];
+          swap(i, i + 1);
+          swapped = true;
+          push("Swap", `Swap them: ${x} and ${y} trade places.`, { moved: [i, i + 1] });
+        }
+      }
+      inOrder.add(end);
+      if (!swapped) {
+        for (let k = 0; k < end; k++) inOrder.add(k);
+        push("No swaps this pass", `A whole pass with no swaps means every neighbour pair is in order, so the list is sorted. Stopping early saves the remaining passes.`);
+        break;
+      }
+      push("Pass finished", `${a[end]} has bubbled to position ${end}. It is the biggest of what was left, so it is in its final place.`);
+    }
+    for (let k = 0; k < n; k++) inOrder.add(k);
+  }
+
+  if (p.algo === "insertion") {
+    inOrder.add(0);
+    push("The sorted part", `A single item is always in order, so position 0 starts as the sorted part.`);
+    for (let i = 1; i < n; i++) {
+      push("Take the next item", `Take ${a[i]} at position ${i}. Positions 0 to ${i - 1} are in order. Slide ${a[i]} left until it fits.`, { compare: [i] });
+      let j = i;
+      while (j > 0) {
+        comparisons++;
+        const bigger = a[j - 1] > a[j];
+        push("Compare with the left neighbour", `Compare ${a[j - 1]} and ${a[j]}. ${bigger ? `${a[j - 1]} is bigger, so ${a[j]} has to go further left.` : `${a[j - 1]} is not bigger, so ${a[j]} is in the right place.`}`, { compare: [j - 1, j] });
+        if (!bigger) break;
+        const [x, y] = [a[j - 1], a[j]];
+        swap(j - 1, j);
+        push("Slide left", `Swap: ${y} moves in front of ${x}.`, { moved: [j - 1, j] });
+        j--;
+      }
+      inOrder.add(i);
+      push("Sorted part grows", `Positions 0 to ${i} are now in order.`);
+    }
+  }
+
+  if (p.algo === "merge") {
+    const sort = (lo: number, hi: number) => {
+      if (lo >= hi) return;
+      const mid = Math.floor((lo + hi) / 2);
+      push("Split", `Split positions ${lo} to ${hi} into ${lo} to ${mid} and ${mid + 1} to ${hi}.`, { range: [lo, hi] });
+      sort(lo, mid);
+      sort(mid + 1, hi);
+      const left = a.slice(lo, mid + 1);
+      const right = a.slice(mid + 1, hi + 1);
+      let li = 0;
+      let ri = 0;
+      push("Merge two sorted halves", `Both halves of positions ${lo} to ${hi} are now sorted: [${left.join(", ")}] and [${right.join(", ")}]. Merge them by repeatedly taking the smaller front item.`, { range: [lo, hi], halves: { left, right, li, ri } });
+      for (let k = lo; k <= hi; k++) {
+        if (li < left.length && ri < right.length) {
+          comparisons++;
+          const l = left[li];
+          const r = right[ri];
+          const takeLeft = l <= r;
+          a[k] = takeLeft ? l : r;
+          moves++;
+          if (takeLeft) li++;
+          else ri++;
+          push(
+            "Take the smaller",
+            `Compare ${l} (left) with ${r} (right). ${takeLeft ? `${l} is smaller or equal, so we take the left one` : `${r} is smaller, so we take the right one`} and write it at position ${k}.`,
+            { range: [lo, hi], moved: [k], halves: { left, right, li, ri } },
+          );
+        } else {
+          const takeLeft = li < left.length;
+          const v = takeLeft ? left[li] : right[ri];
+          a[k] = v;
+          moves++;
+          if (takeLeft) li++;
+          else ri++;
+          push("Copy the rest", `One half is used up, so the remaining ${v} from the ${takeLeft ? "left" : "right"} half goes straight to position ${k}.`, { range: [lo, hi], moved: [k], halves: { left, right, li, ri } });
+        }
+      }
+      for (let k = lo; k <= hi; k++) inOrder.add(k);
+      push("Merged", `Positions ${lo} to ${hi} are now in order: [${a.slice(lo, hi + 1).join(", ")}].`, { range: [lo, hi] });
+    };
+    sort(0, n - 1);
+  }
+
+  if (p.algo === "quick") {
+    const sort = (lo: number, hi: number) => {
+      if (lo > hi) return;
+      if (lo === hi) {
+        inOrder.add(lo);
+        push("One item", `Only ${a[lo]} is left in this piece, so it is in its place.`, { range: [lo, hi] });
+        return;
+      }
+      const pivot = a[hi];
+      push("Choose the pivot", `Work on positions ${lo} to ${hi}. Take the last item, ${pivot}, as the pivot. We will gather everything smaller than it at the front of this piece.`, { range: [lo, hi], pivot: hi, boundary: lo });
+      let b = lo;
+      for (let j = lo; j < hi; j++) {
+        comparisons++;
+        const small = a[j] < pivot;
+        push("Compare with the pivot", `Is ${a[j]} smaller than the pivot ${pivot}? ${small ? "Yes, so it belongs in the small part." : "No, so it stays in the big part."}`, { range: [lo, hi], pivot: hi, boundary: b, compare: [j] });
+        if (small) {
+          if (b !== j) {
+            const [x, y] = [a[b], a[j]];
+            swap(b, j);
+            push("Move it into the small part", `Swap ${x} and ${y} so ${y} joins the small part.`, { range: [lo, hi], pivot: hi, boundary: b, moved: [b, j] });
+          }
+          b++;
+        }
+      }
+      if (b !== hi) swap(b, hi);
+      inOrder.add(b);
+      push("Place the pivot", `Everything before position ${b} is smaller than ${pivot} and everything after it is not, so swap the pivot into position ${b}. It is now in its final place.`, { range: [lo, hi], pivot: b, moved: b === hi ? [] : [b, hi] });
+      sort(lo, b - 1);
+      sort(b + 1, hi);
+    };
+    sort(0, n - 1);
+  }
+
+  push(
+    "Done",
+    `Sorted: [${a.join(", ")}]. That took ${comparisons} comparison${comparisons === 1 ? "" : "s"} and ${moves} ${p.algo === "merge" ? "write" : "swap"}${moves === 1 ? "" : "s"}. ${SORT_COST[p.algo]}`,
+    { done: true },
+  );
+  return steps;
+}
+
+// ------------------------------------------------------------------------------------------ stacks and queues
+
+export const SQ_STRUCTURES = ["stack", "queue", "brackets"] as const;
+export type SQStructure = (typeof SQ_STRUCTURES)[number];
+
+export interface SQParams {
+  structure: SQStructure;
+  values: number[];
+}
+export interface LinearView {
+  structure: "stack" | "queue";
+  /** A stack: bottom first, top last. A queue: front first, back last. */
+  items: number[];
+  /** The position of the item being added or looked at */
+  hot: number | null;
+  /** The item that just left */
+  out: number | null;
+}
+export const SQ_DEFAULT: SQParams = { structure: "stack", values: [4, 8, 15, 16] };
+
+export function stackQueueSteps(p: { structure: "stack" | "queue"; values: number[] }): Step<LinearView>[] {
+  const stack = p.structure === "stack";
+  const items: number[] = [];
+  const snap = (hot: number | null, out: number | null): LinearView => ({ structure: p.structure, items: [...items], hot, out });
+  const steps: Step<LinearView>[] = [];
+  steps.push({
+    title: "Start",
+    explain: stack
+      ? "A stack is like a pile of plates: you add to the top and take from the top, so the last one in is the first one out (LIFO). It starts empty."
+      : "A queue is like a line at a shop: people join at the back and are served from the front, so the first one in is the first one out (FIFO). It starts empty.",
+    view: snap(null, null),
+  });
+  for (const v of p.values) {
+    items.push(v);
+    steps.push({
+      title: stack ? `Push ${v}` : `Enqueue ${v}`,
+      explain: stack
+        ? `push(${v}) puts ${v} on top. The stack now holds ${items.length} item${items.length === 1 ? "" : "s"}, with ${v} on top.`
+        : `enqueue(${v}) adds ${v} at the back. The queue now holds ${items.length} item${items.length === 1 ? "" : "s"}, with ${items[0]} at the front.`,
+      view: snap(items.length - 1, null),
+    });
+  }
+  const at = stack ? items.length - 1 : 0;
+  steps.push({
+    title: stack ? "Peek at the top" : "Peek at the front",
+    explain: `peek() just looks at ${items[at]}, the ${stack ? "top" : "front"} item, and changes nothing. It is the next one that would come out.`,
+    view: snap(at, null),
+  });
+  const takes = Math.min(2, items.length);
+  for (let k = 0; k < takes; k++) {
+    const out = stack ? items.pop()! : items.shift()!;
+    steps.push({
+      title: stack ? `Pop ${out}` : `Dequeue ${out}`,
+      explain: stack
+        ? `pop() takes ${out} off the top. It was added last, and it leaves first. ${items.length ? `${items[items.length - 1]} is the new top.` : "The stack is empty."}`
+        : `dequeue() takes ${out} from the front. It was added first, and it leaves first. ${items.length ? `${items[0]} is the new front.` : "The queue is empty."}`,
+      view: snap(null, out),
+    });
+  }
+  steps.push({
+    title: "Done",
+    explain: stack
+      ? `Items came out in the reverse of the order they went in: that is last-in, first-out. Push, pop and peek each take O(1) time. A Python list works as a stack with append() and pop(). Popping an empty stack is an error, so check first.`
+      : `Items came out in the same order they went in: that is first-in, first-out. Enqueue and dequeue should each take O(1) time. In Python use collections.deque with append() and popleft(): list.pop(0) is O(n) because every other item has to shift.`,
+    view: snap(null, null),
+  });
+  return steps;
+}
+
+export const BRACKET_SAMPLES = ["([]{})", "([)]", "(()", "())"] as const;
+export const BRACKET_LABEL: Record<(typeof BRACKET_SAMPLES)[number], string> = {
+  "([]{})": "([]{}) (balanced)",
+  "([)]": "([)] (wrong order)",
+  "(()": "(() (one left open)",
+  "())": "()) (one closed too many)",
+};
+const PAIRS: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
+
+export interface BracketView {
+  text: string;
+  /** The character being looked at */
+  pos: number | null;
+  stack: string[];
+  result: "balanced" | "unbalanced" | null;
+}
+
+/** The classic stack problem: is every bracket closed by the right kind, in the right order? */
+export function bracketSteps(text: string): Step<BracketView>[] {
+  const stack: string[] = [];
+  const steps: Step<BracketView>[] = [];
+  const snap = (pos: number | null, result: BracketView["result"]): BracketView => ({ text, pos, stack: [...stack], result });
+  steps.push({
+    title: "Start",
+    explain: `Check that every bracket in "${text}" is closed by the matching kind, in the right order. Idea: put each opening bracket on a stack. A closing bracket must match the one on top, which is the most recently opened.`,
+    view: snap(null, null),
+  });
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (!(c in PAIRS)) {
+      stack.push(c);
+      steps.push({ title: `Open ${c}`, explain: `${c} opens something. Push it. It must be closed before anything opened earlier.`, view: snap(i, null) });
+      continue;
+    }
+    if (stack.length === 0) {
+      steps.push({ title: "Nothing to close", explain: `${c} closes something, but the stack is empty: nothing is open. The brackets are not balanced.`, view: snap(i, "unbalanced") });
+      return steps;
+    }
+    const top = stack[stack.length - 1];
+    if (top !== PAIRS[c]) {
+      steps.push({ title: "Mismatch", explain: `${c} needs ${PAIRS[c]} on top, but the top is ${top}. Something was closed in the wrong order. The brackets are not balanced.`, view: snap(i, "unbalanced") });
+      return steps;
+    }
+    stack.pop();
+    steps.push({ title: `Close ${c}`, explain: `${c} matches the ${top} on top. Pop it: that pair is finished.`, view: snap(i, null) });
+  }
+  const ok = stack.length === 0;
+  steps.push({
+    title: ok ? "Balanced" : "Left open",
+    explain: ok ? `We read every character and the stack is empty, so every bracket was closed correctly. The brackets are balanced.` : `We read every character, but ${stack.length} bracket${stack.length === 1 ? " is" : "s are"} still on the stack, never closed. The brackets are not balanced.`,
+    view: snap(null, ok ? "balanced" : "unbalanced"),
+  });
+  return steps;
+}

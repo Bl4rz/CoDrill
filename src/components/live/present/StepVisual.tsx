@@ -1,10 +1,30 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { binarySearchSteps, hashMapSteps, linkedListSteps, recursionSteps, REC_LIMITS, REC_FUNCTIONS, LIST_OPS, type ListOp, type RecFn } from "@/lib/live/present/steps";
+import {
+  binarySearchSteps,
+  bracketSteps,
+  hashMapSteps,
+  linkedListSteps,
+  recursionSteps,
+  sortSteps,
+  stackQueueSteps,
+  BRACKET_LABEL,
+  BRACKET_SAMPLES,
+  LIST_OPS,
+  REC_FUNCTIONS,
+  REC_LIMITS,
+  SORT_ALGOS,
+  SORT_NAME,
+  SQ_STRUCTURES,
+  type ListOp,
+  type RecFn,
+  type SortAlgo,
+  type SQStructure,
+} from "@/lib/live/present/steps";
 import type { ResolvedVisual } from "@/lib/live/present/actions";
 import { StepPlayer } from "./StepPlayer";
-import { BinarySearchView, HashMapView, LinkedListView, RecursionView } from "./Views";
+import { BinarySearchView, BracketsView, HashMapView, LinearStructureView, LinkedListView, RecursionView, SortingView } from "./Views";
 
 const sel = "min-h-10 border-[3px] border-line bg-ink px-2 text-sm hover:border-amber";
 const OP_LABEL: Record<ListOp, string> = { traverse: "Find a value", "insert-head": "Add at the front", delete: "Remove a value", reverse: "Reverse the list" };
@@ -32,6 +52,10 @@ export function StepVisual({ visual }: { visual: Stepper }) {
       return <ListBody initial={visual.params} />;
     case "recursion":
       return <RecBody initial={visual.params} />;
+    case "sorting":
+      return <SortBody initial={visual.params} />;
+    case "stack-queue":
+      return <StackQueueBody initial={visual.params} />;
   }
 }
 
@@ -164,4 +188,79 @@ function RecBody({ initial }: { initial: Extract<Stepper, { id: "recursion" }>["
       }
     />
   );
+}
+
+const LIST_CHOICES = ["example", "in-order", "reversed"] as const;
+type ListChoice = (typeof LIST_CHOICES)[number];
+const LIST_CHOICE_LABEL: Record<ListChoice, string> = { example: "A jumbled list", "in-order": "Already in order", reversed: "In reverse order" };
+const SQ_LABEL: Record<SQStructure, string> = { stack: "Stack", queue: "Queue", brackets: "Matching brackets" };
+
+function SortBody({ initial }: { initial: Extract<Stepper, { id: "sorting" }>["params"] }) {
+  const [algo, setAlgo] = useState<SortAlgo>(initial.algo);
+  const [choice, setChoice] = useState<ListChoice>("example");
+  const asc = [...initial.array].sort((a, b) => a - b);
+  const array = choice === "in-order" ? asc : choice === "reversed" ? [...asc].reverse() : initial.array;
+  return (
+    <StepPlayer
+      key={`${algo}-${choice}`}
+      steps={sortSteps({ algo, array })}
+      label="Sorting demonstration"
+      render={(v) => <SortingView v={v} />}
+      footer={
+        <div className="flex flex-wrap gap-3">
+          <Field label="Method">
+            <select className={sel} value={algo} onChange={(e) => setAlgo(e.target.value as SortAlgo)}>
+              {SORT_ALGOS.map((a) => (
+                <option key={a} value={a}>
+                  {SORT_NAME[a]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="List">
+            <select className={sel} value={choice} onChange={(e) => setChoice(e.target.value as ListChoice)}>
+              {LIST_CHOICES.map((c) => (
+                <option key={c} value={c}>
+                  {LIST_CHOICE_LABEL[c]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      }
+    />
+  );
+}
+
+function StackQueueBody({ initial }: { initial: Extract<Stepper, { id: "stack-queue" }>["params"] }) {
+  const [structure, setStructure] = useState<SQStructure>(initial.structure);
+  const [text, setText] = useState<(typeof BRACKET_SAMPLES)[number]>(BRACKET_SAMPLES[0]);
+  const controls = (
+    <div className="flex flex-wrap gap-3">
+      <Field label="Show">
+        <select className={sel} value={structure} onChange={(e) => setStructure(e.target.value as SQStructure)}>
+          {SQ_STRUCTURES.map((s) => (
+            <option key={s} value={s}>
+              {SQ_LABEL[s]}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {structure === "brackets" && (
+        <Field label="Text">
+          <select className={sel} value={text} onChange={(e) => setText(e.target.value as (typeof BRACKET_SAMPLES)[number])}>
+            {BRACKET_SAMPLES.map((t) => (
+              <option key={t} value={t}>
+                {BRACKET_LABEL[t]}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+    </div>
+  );
+  if (structure === "brackets") {
+    return <StepPlayer key={`b-${text}`} steps={bracketSteps(text)} label="Matching brackets demonstration" render={(v) => <BracketsView v={v} />} footer={controls} />;
+  }
+  return <StepPlayer key={structure} steps={stackQueueSteps({ structure, values: initial.values })} label={`${SQ_LABEL[structure]} demonstration`} render={(v) => <LinearStructureView v={v} />} footer={controls} />;
 }

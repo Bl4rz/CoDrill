@@ -62,6 +62,25 @@ describe("parsePresent: only registry items and bounded numbers get through", ()
       expect(out).not.toMatch(/onclick|<|javascript:|drop table|rm -rf/);
     });
   });
+  it("drops hostile parameters for the sorting and stack/queue demonstrations too", () => {
+    const sorting = ok({ kind: "visual", id: "sorting", params: { algo: "rm -rf" } });
+    expect(sorting.notes).toContain("params-dropped");
+    expect(sorting.action).toEqual({ kind: "visual", id: "sorting" });
+    const sq = ok({ kind: "visual", id: "stack-queue", params: { structure: "<script>alert(1)</script>" } });
+    expect(sq.notes).toContain("params-dropped");
+    expect(sq.action).toEqual({ kind: "visual", id: "stack-queue" });
+    expect(ok({ kind: "visual", id: "sorting", params: { algo: "merge", array: [4, 1, 3, 2] } }).action).toEqual({ kind: "visual", id: "sorting", params: { algo: "merge", array: [4, 1, 3, 2] } });
+    expect(ok({ kind: "visual", id: "stack-queue", params: { structure: "brackets", values: [3, 4], array: [1, 2, 3] } }).action).toEqual({ kind: "visual", id: "stack-queue", params: { structure: "brackets", values: [3, 4] } });
+  });
+  it("shows the default sorting demonstration when the list is too long to follow, like any other out-of-range parameter", () => {
+    const r = ok({ kind: "visual", id: "sorting", params: { algo: "quick", array: Array.from({ length: 12 }, (_, i) => 12 - i) } });
+    expect(r.notes).toContain("params-reset");
+    expect(r.action).toEqual({ kind: "visual", id: "sorting" });
+    const { visual } = resolveVisual("sorting", { algo: "quick", array: Array.from({ length: 12 }, (_, i) => i) });
+    expect(visual).toMatchObject({ params: { algo: "bubble", array: [5, 2, 9, 1, 7, 3] } });
+    expect(resolveVisual("sorting", { algo: "merge" }).visual).toMatchObject({ params: { algo: "merge", array: [5, 2, 9, 1, 7, 3] } });
+    expect(resolveVisual("stack-queue", undefined).visual).toMatchObject({ params: { structure: "stack" } });
+  });
   it("treats nothing as nothing", () => {
     expect(parsePresent(null).ok).toBe(false);
     expect(parsePresent(undefined).ok).toBe(false);
@@ -190,7 +209,7 @@ describe("the registry", () => {
     expect(availableResources().length).toBe(RESOURCES.filter((r) => r.availability.status === "available").length);
   });
   it("has at least a demonstration, a video and an example for each topic it claims to cover, and lists what it lacks", () => {
-    const covered = ["binary-search", "hash-maps", "linked-lists", "recursion"] as const;
+    const covered = ["binary-search", "hash-maps", "linked-lists", "recursion", "sorting", "stacks-queues"] as const;
     for (const t of covered) {
       expect(VISUAL_IDS.some((id) => VISUALS[id].topic === t && VISUALS[id].kind === "stepper")).toBe(true);
       expect(availableResources("video").some((r) => r.topic === t)).toBe(true);
