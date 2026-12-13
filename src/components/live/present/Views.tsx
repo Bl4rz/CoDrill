@@ -1,7 +1,7 @@
 "use client";
 
-import type { BinaryView, HashView, ListView, RecView } from "@/lib/live/present/steps";
-import { HASH_BUCKETS, REC_CODE } from "@/lib/live/present/steps";
+import type { BinaryView, BracketView, HashView, LinearView, ListView, RecView, SortView } from "@/lib/live/present/steps";
+import { HASH_BUCKETS, REC_CODE, SORT_NAME } from "@/lib/live/present/steps";
 
 // Pictures drawn from step data. All text comes from our own generators and fixed labels; React escapes it.
 // Colors are the site's palette variables, so they follow the theme.
@@ -220,6 +220,171 @@ export function RecursionView({ v }: { v: RecView }) {
             </span>
           ))}
         </pre>
+      </div>
+    </div>
+  );
+}
+
+// -------------------------------------------------------------------------------------------------- sorting
+
+/** Short tags on a phone, full words from the sm breakpoint up. The colours say the same thing. */
+const SORT_MARK: Record<"pivot" | "compare" | "moved", [string, string]> = { pivot: ["pvt", "pivot"], compare: ["cmp", "compare"], moved: ["mv", "moved"] };
+const sortMarks = (v: SortView, i: number): ("pivot" | "compare" | "moved")[] => [v.pivot === i ? "pivot" : null, v.compare.includes(i) ? "compare" : null, v.moved.includes(i) ? "moved" : null].filter((m): m is "pivot" | "compare" | "moved" => m !== null);
+
+export function SortingView({ v }: { v: SortView }) {
+  const n = v.arr.length;
+  const lo = Math.min(...v.arr);
+  const hi = Math.max(...v.arr);
+  const height = (x: number) => 38 + (hi === lo ? 0.5 : (x - lo) / (hi - lo)) * 78; // px, so the smallest bar still has room for its number
+  const label = `${SORT_NAME[v.algo]}. The list is ${v.arr.join(", ")}. ${v.compare.length ? `Comparing positions ${v.compare.join(" and ")}. ` : ""}${v.moved.length ? `Just moved: positions ${v.moved.join(" and ")}. ` : ""}${
+    v.done ? "Sorted." : `${v.inOrder.length} of ${n} positions in order.`
+  }`;
+  return (
+    <div>
+      <div role="img" aria-label={label} className="flex items-end gap-1 border-[3px] border-line bg-ink-2 px-1 pb-1 pt-2 sm:gap-2 sm:px-2" style={{ minHeight: 178 }}>
+        {v.arr.map((x, i) => {
+          const cmp = v.compare.includes(i);
+          const mv = v.moved.includes(i);
+          const ordered = v.inOrder.includes(i);
+          const outside = v.range !== null && (i < v.range[0] || i > v.range[1]);
+          const piv = v.pivot === i;
+          const fill = mv ? "border-green bg-green text-ink" : cmp ? "border-amber bg-amber text-ink" : piv ? "border-red bg-ink text-paper" : ordered ? "border-green bg-ink-2 text-paper" : outside ? "border-ink-3 bg-ink text-mute" : "border-line bg-ink-2 text-paper";
+          return (
+            <div key={i} className="relative flex min-w-0 flex-1 flex-col items-center justify-end">
+              {v.boundary === i && <span aria-hidden className="absolute -left-1 bottom-0 top-0 border-l-[3px] border-dashed border-amber sm:-left-1.5" />}
+              <span className="h-5 whitespace-nowrap text-[10px] font-bold uppercase leading-5 tracking-wide text-amber sm:text-xs">
+                {sortMarks(v, i).map((m, k) => (
+                  <span key={m}>
+                    {k > 0 && " "}
+                    <span className="sm:hidden">{SORT_MARK[m][0]}</span>
+                    <span className="hidden sm:inline">{SORT_MARK[m][1]}</span>
+                  </span>
+                ))}
+              </span>
+              <div className={`flex w-full items-start justify-center border-[3px] pt-1 font-mono text-sm sm:text-lg ${fill}`} style={{ height: height(x) }}>
+                {x}
+              </div>
+              <span className="mt-1 font-mono text-[10px] text-mute sm:text-xs">{i}</span>
+            </div>
+          );
+        })}
+      </div>
+      {v.algo === "merge" && (
+        <div className="mt-2 grid min-h-[4.75rem] grid-cols-2 gap-2" aria-label="The two halves being merged">
+          {(["left", "right"] as const).map((side) => (
+            <div key={side} className="border-[3px] border-line bg-ink p-2">
+              <p className="mb-1 text-xs font-bold uppercase tracking-widest text-mute">{side} half</p>
+              {v.halves ? (
+                <ol className="flex flex-wrap gap-1">
+                  {v.halves[side].map((x, k) => {
+                    const used = k < (side === "left" ? v.halves!.li : v.halves!.ri);
+                    const head = k === (side === "left" ? v.halves!.li : v.halves!.ri);
+                    return (
+                      <li key={k} className={`min-w-9 border-[3px] px-2 py-0.5 text-center font-mono text-sm ${used ? "border-ink-3 text-ink-3 line-through" : head ? "border-amber bg-amber text-ink" : "border-line text-paper"}`}>
+                        {x}
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : (
+                <p className="text-sm text-mute">shown while two pieces are being merged</p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-mute">
+        <span>comparisons: {v.comparisons}</span>
+        <span>{v.algo === "merge" ? "writes" : "swaps"}: {v.moves}</span>
+      </p>
+      <p className="mt-1 text-xs text-mute">Amber: being compared. Green: just moved. Green outline: in order{v.algo === "quick" ? ". Red outline: the pivot" : ""}.</p>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------ stacks and queues
+
+export function LinearStructureView({ v }: { v: LinearView }) {
+  const stack = v.structure === "stack";
+  const label = stack
+    ? `A stack, bottom to top: ${v.items.length ? v.items.join(", ") : "empty"}.${v.out !== null ? ` ${v.out} was just removed from the top.` : ""}`
+    : `A queue, front to back: ${v.items.length ? v.items.join(", ") : "empty"}.${v.out !== null ? ` ${v.out} was just removed from the front.` : ""}`;
+  const chip = (x: number, k: number) => `border-[3px] px-2 py-1 text-center font-mono text-base sm:px-3 sm:py-2 sm:text-lg ${v.hot === k ? "border-amber bg-amber text-ink" : "border-line bg-ink-2 text-paper"}`;
+  return (
+    <div role="img" aria-label={label}>
+      {stack ? (
+        <div className="flex items-end justify-center gap-4">
+          <ol className="flex min-h-[12rem] w-40 flex-col-reverse justify-start gap-1 border-x-[3px] border-b-[3px] border-line p-1" aria-hidden>
+            {v.items.map((x, k) => (
+              <li key={k} className={chip(x, k)}>
+                {x}
+                {k === v.items.length - 1 && <span className="ml-2 text-xs font-bold uppercase tracking-widest"> top</span>}
+              </li>
+            ))}
+            {v.items.length === 0 && <li className="py-10 text-center text-sm text-mute">empty</li>}
+          </ol>
+          <div className="min-h-[3rem] w-24 text-sm">
+            {v.out !== null && (
+              <p className="border-[3px] border-green bg-green px-2 py-1 text-center font-mono text-ink">
+                out: {v.out}
+              </p>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <div className="min-h-[3rem] text-sm">
+            {v.out !== null && <p className="inline-block border-[3px] border-green bg-green px-2 py-1 font-mono text-ink">out: {v.out}</p>}
+          </div>
+          <div className="flex items-stretch gap-2 overflow-hidden border-y-[3px] border-line py-2" aria-hidden>
+            <span className="hidden self-center text-xs font-bold uppercase tracking-widest text-mute sm:block">out ←</span>
+            <ol className="flex min-h-[3.5rem] flex-1 flex-wrap items-center gap-1 sm:gap-1.5">
+              {v.items.map((x, k) => (
+                <li key={k} className={chip(x, k)}>
+                  {x}
+                </li>
+              ))}
+              {v.items.length === 0 && <li className="px-2 text-sm text-mute">empty</li>}
+            </ol>
+            <span className="hidden self-center text-xs font-bold uppercase tracking-widest text-mute sm:block">← in</span>
+          </div>
+          <p className="flex justify-between text-xs font-bold uppercase tracking-widest text-mute">
+            <span>front</span>
+            <span>back</span>
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function BracketsView({ v }: { v: BracketView }) {
+  const label = `Checking ${v.text}. ${v.pos !== null ? `Looking at character ${v.pos + 1}, ${v.text[v.pos]}. ` : ""}Open brackets on the stack: ${v.stack.length ? v.stack.join(" ") : "none"}.${v.result ? ` Result: ${v.result === "balanced" ? "balanced" : "not balanced"}.` : ""}`;
+  return (
+    <div role="img" aria-label={label} className="space-y-3">
+      <ol className="flex flex-wrap gap-1" aria-hidden>
+        {[...v.text].map((c, i) => (
+          <li
+            key={i}
+            className={`border-[3px] px-3 py-1 font-mono text-xl ${v.pos === i ? (v.result === "unbalanced" ? "border-red bg-red text-ink" : "border-amber bg-amber text-ink") : v.pos !== null && i < v.pos ? "border-ink-3 text-mute" : "border-line bg-ink-2 text-paper"}`}
+          >
+            {c}
+          </li>
+        ))}
+      </ol>
+      <div className="flex items-end gap-4">
+        <div>
+          <p className="mb-1 text-xs font-bold uppercase tracking-widest text-mute">Stack of open brackets</p>
+          <ol className="flex min-h-[8rem] w-36 flex-col-reverse gap-1 border-x-[3px] border-b-[3px] border-line p-1" aria-hidden>
+            {v.stack.map((c, k) => (
+              <li key={k} className="border-[3px] border-line bg-ink-2 px-3 py-1 text-center font-mono text-lg text-paper">
+                {c}
+              </li>
+            ))}
+            {v.stack.length === 0 && <li className="py-6 text-center text-sm text-mute">empty</li>}
+          </ol>
+        </div>
+        {v.result && <p className={`border-[3px] px-3 py-2 font-bold ${v.result === "balanced" ? "border-green bg-green text-ink" : "border-red bg-red text-ink"}`}>{v.result === "balanced" ? "Balanced" : "Not balanced"}</p>}
       </div>
     </div>
   );

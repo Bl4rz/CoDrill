@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { RUBRICS } from "@/lib/live/engine/rubrics";
+import { getProblem } from "@/lib/live/problems";
+import { presentLines } from "@/lib/live/engine/prompt";
+import { NOTHING, presentAllowance } from "@/lib/live/present/policy";
 import { BRACKET_SAMPLES, SORT_ALGOS, SORT_DEFAULT, SORT_LIMITS, bracketSteps, sortSteps, stackQueueSteps, type SortAlgo } from "@/lib/live/present/steps";
 
 // A small seeded generator so the "random" arrays are the same on every run.
@@ -160,5 +164,44 @@ describe("bracket matching demonstration", () => {
   it("the samples show the four different endings", () => {
     const titles = BRACKET_SAMPLES.map((t) => bracketSteps(t).at(-1)!.title);
     expect(titles).toEqual(["Balanced", "Mismatch", "Left open", "Nothing to close"]);
+  });
+});
+
+describe("when the new demonstrations may be shown", () => {
+  const allow = (problemId: string, over: Partial<Parameters<typeof presentAllowance>[0]> = {}) => {
+    const problem = getProblem(problemId)!;
+    return presentAllowance({ mode: "learning", phase: "approach", helpKind: null, problemId, problemTopics: problem.topics, rubricVisuals: RUBRICS[problemId].visuals, ...over });
+  };
+  it("offers sorting on a problem about sorting, and stacks and queues on a problem about queues", () => {
+    expect(allow("debug-top-k").visuals).toContain("sorting");
+    expect(allow("debug-top-k").visuals).not.toContain("stack-queue");
+    expect(allow("practical-rate-limit").visuals).toContain("stack-queue");
+    expect(allow("practical-rate-limit").visuals).not.toContain("sorting");
+  });
+  it("keeps them out of problems they have nothing to do with, unless the candidate asks", () => {
+    expect(allow("algo-two-sum").visuals).not.toContain("sorting");
+    expect(allow("algo-two-sum").visuals).not.toContain("stack-queue");
+    expect(allow("algo-two-sum", { helpKind: "explain" }).visuals).toEqual(expect.arrayContaining(["sorting", "stack-queue"]));
+  });
+  it("shows nothing at all in a realistic interview, even when asked", () => {
+    for (const id of ["debug-top-k", "practical-rate-limit"]) {
+      const a = allow(id, { mode: "realistic", helpKind: "explain" });
+      expect([a.visuals, a.videos, a.images, a.examples]).toEqual([[], [], [], []]);
+    }
+  });
+  it("offers the new examples with the right topic, and none of them gives away a problem", () => {
+    const a = allow("algo-two-sum", { helpKind: "explain" });
+    expect(a.examples).toEqual(expect.arrayContaining(["insertion-sort-python", "merge-sort-python", "balanced-brackets-stack", "queue-deque-python"]));
+    expect(a.videos).toEqual(expect.arrayContaining(["video-bubble-sort-dance", "video-stacks-queues-intro"]));
+  });
+  it("tells the interviewer about them only when they are allowed", () => {
+    const asked = presentLines(allow("algo-two-sum", { helpKind: "explain" }), "learning").join("\n");
+    expect(asked).toMatch(/sorting \(/);
+    expect(asked).toMatch(/stack-queue \(/);
+    const plain = presentLines(allow("algo-two-sum"), "learning").join("\n");
+    expect(plain).not.toMatch(/sorting|stack-queue/);
+    expect(presentLines(NOTHING, "realistic").join("\n")).not.toMatch(/sorting|stack-queue|insertion-sort/);
+    // roadmap topics that are still unbuilt are never mentioned
+    expect(asked).not.toMatch(/binary-trees|graph-traversal|dynamic-programming|system-design/);
   });
 });

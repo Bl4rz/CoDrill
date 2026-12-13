@@ -105,8 +105,8 @@ export function resolveVisual(id: VisualId, raw?: VisualParams): { visual: Resol
     case "sorting": {
       const algo = p.algo ?? SORT_DEFAULT.algo;
       const array = p.array ?? SORT_DEFAULT.array;
-      // Long lists make a run too long to follow, so a list outside the limits means the default one is shown.
-      if (array.length < SORT_LIMITS.min || array.length > SORT_LIMITS.max) return { visual: { id, kind: "stepper", params: { ...SORT_DEFAULT, algo } }, reset: true };
+      // Long lists make a run too long to follow, so a list outside the limits means the default demonstration is shown.
+      if (array.length < SORT_LIMITS.min || array.length > SORT_LIMITS.max) return { visual: { id, kind: "stepper", params: SORT_DEFAULT }, reset: true };
       return { visual: { id, kind: "stepper", params: { algo, array } }, reset: false };
     }
     case "stack-queue": {

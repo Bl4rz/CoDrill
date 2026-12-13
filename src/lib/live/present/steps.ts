@@ -390,6 +390,7 @@ export interface SortParams {
   array: number[];
 }
 export interface SortView {
+  algo: SortAlgo;
   arr: number[];
   /** Positions being compared this step */
   compare: number[];
@@ -438,6 +439,7 @@ export function sortSteps(p: SortParams): Step<SortView>[] {
       title,
       explain,
       view: {
+        algo: p.algo,
         arr: [...a],
         compare: o.compare ?? [],
         moved: o.moved ?? [],

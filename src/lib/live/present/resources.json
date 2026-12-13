@@ -239,6 +239,158 @@
         "method": "in-repo",
         "note": "A file in this project."
       }
+    },
+    {
+      "id": "video-bubble-sort-dance",
+      "kind": "video",
+      "topic": "sorting",
+      "difficulty": "beginner",
+      "title": "Bubble sort, acted out by dancers",
+      "description": "Dancers act out bubble sort, so it is a visual rather than a spoken explanation. Good for watching the swaps.",
+      "url": "https://www.youtube.com/watch?v=lyZQPjUT5B4",
+      "videoId": "lyZQPjUT5B4",
+      "attribution": {
+        "author": "AlgoRythmics",
+        "source": "YouTube",
+        "license": "Standard YouTube licence. Embedded with the official player, not copied."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "youtube-oembed",
+        "note": "Public and embeddable when checked. A person has not reviewed the content."
+      },
+      "verifiedTitle": "Bubble-sort with Hungarian (\"Csángó\") folk dance"
+    },
+    {
+      "id": "video-merge-sort-dance",
+      "kind": "video",
+      "topic": "sorting",
+      "difficulty": "intermediate",
+      "title": "Merge sort, acted out by dancers",
+      "description": "Dancers act out merge sort, so it is a visual rather than a spoken explanation. Good for watching the split and the merge.",
+      "url": "https://www.youtube.com/watch?v=XaqR3G_NVoo",
+      "videoId": "XaqR3G_NVoo",
+      "attribution": {
+        "author": "AlgoRythmics",
+        "source": "YouTube",
+        "license": "Standard YouTube licence. Embedded with the official player, not copied."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "youtube-oembed",
+        "note": "Public and embeddable when checked. A person has not reviewed the content."
+      },
+      "verifiedTitle": "Merge-sort with Transylvanian-saxon (German) folk dance"
+    },
+    {
+      "id": "video-sorting-compared",
+      "kind": "video",
+      "topic": "sorting",
+      "difficulty": "beginner",
+      "title": "Fifteen sorting methods side by side",
+      "description": "Animations of fifteen sorting methods, one after another. A visual comparison, not a spoken lesson.",
+      "url": "https://www.youtube.com/watch?v=kPRA0W1kECg",
+      "videoId": "kPRA0W1kECg",
+      "attribution": {
+        "author": "Timo Bingmann",
+        "source": "YouTube",
+        "license": "Standard YouTube licence. Embedded with the official player, not copied."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "youtube-oembed",
+        "note": "Public and embeddable when checked. A person has not reviewed the content."
+      },
+      "verifiedTitle": "15 Sorting Algorithms in 6 Minutes"
+    },
+    {
+      "id": "video-stacks-queues-interview",
+      "kind": "video",
+      "topic": "stacks-queues",
+      "difficulty": "beginner",
+      "title": "Stacks and queues, explained for interviews",
+      "description": "An introduction to stacks and queues from HackerRank's data structures series.",
+      "url": "https://www.youtube.com/watch?v=wjI1WNcIntg",
+      "videoId": "wjI1WNcIntg",
+      "attribution": {
+        "author": "HackerRank",
+        "source": "YouTube",
+        "license": "Standard YouTube licence. Embedded with the official player, not copied."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "youtube-oembed",
+        "note": "Public and embeddable when checked. A person has not reviewed the content."
+      },
+      "verifiedTitle": "Data Structures: Stacks and Queues"
+    },
+    {
+      "id": "video-stacks-queues-intro",
+      "kind": "video",
+      "topic": "stacks-queues",
+      "difficulty": "beginner",
+      "title": "Introduction to stacks and queues",
+      "description": "An introduction to stacks and queues from CS Dojo's data structures and algorithms series.",
+      "url": "https://www.youtube.com/watch?v=A3ZUpyrnCbM",
+      "videoId": "A3ZUpyrnCbM",
+      "attribution": {
+        "author": "CS Dojo",
+        "source": "YouTube",
+        "license": "Standard YouTube licence. Embedded with the official player, not copied."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "youtube-oembed",
+        "note": "Public and embeddable when checked. A person has not reviewed the content."
+      },
+      "verifiedTitle": "Introduction to Stacks and Queues (Data Structures & Algorithms #12)"
+    },
+    {
+      "id": "image-stack-vs-queue",
+      "kind": "image",
+      "topic": "stacks-queues",
+      "difficulty": "beginner",
+      "title": "A stack and a queue side by side",
+      "description": "The newest item leaves a stack first. The oldest item leaves a queue first.",
+      "src": "/learn/stack-vs-queue.svg",
+      "alt": "A stack of three numbers with 15 on top, ready to leave first, next to a queue of three numbers with 4 at the front, ready to leave first.",
+      "attribution": {
+        "author": "Codrill",
+        "source": "Original illustration made for Codrill",
+        "license": "Part of Codrill. Served from this site."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "in-repo",
+        "note": "A file in this project."
+      }
+    },
+    {
+      "id": "image-merge-sort-split-merge",
+      "kind": "image",
+      "topic": "sorting",
+      "difficulty": "intermediate",
+      "title": "Merge sort splits, then merges",
+      "description": "Cut the list down to single items, then merge sorted pieces back together.",
+      "src": "/learn/merge-sort-split-merge.svg",
+      "alt": "The list 5, 2, 9, 1 is split into two pairs and then four single items. Going back up, the pairs are merged into 2, 5 and 1, 9, and those merge into 1, 2, 5, 9.",
+      "attribution": {
+        "author": "Codrill",
+        "source": "Original illustration made for Codrill",
+        "license": "Part of Codrill. Served from this site."
+      },
+      "availability": {
+        "status": "available",
+        "checkedAt": "2026-12-12",
+        "method": "in-repo",
+        "note": "A file in this project."
+      }
     }
   ]
 }
