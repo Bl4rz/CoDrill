@@ -14,12 +14,6 @@ export function VoicePanel({ loop, voice }: { loop: VoiceLoopApi; voice: Intervi
     <div className="flex max-h-[70dvh] flex-col gap-4 overflow-y-auto">
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 font-display text-xs font-bold uppercase tracking-widest text-amber">How you talk</legend>
-        <label className="flex cursor-pointer items-start gap-2 text-sm">
-          <input type="radio" name="voice-mode" checked={!handsFree} onChange={() => loop.setMode("push")} className="mt-1 size-4 accent-amber" />
-          <span>
-            <b>Push-to-talk</b> <span className="text-mute">(recommended). Hold the button, or tap it to start and tap again to finish. Nothing is sent until you finish, and the microphone is only listening while you talk.</span>
-          </span>
-        </label>
         <label className={`flex items-start gap-2 text-sm ${support.continuousReliable ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}>
           <input
             type="radio"
@@ -30,8 +24,14 @@ export function VoicePanel({ loop, voice }: { loop: VoiceLoopApi; voice: Intervi
             className="mt-1 size-4 accent-amber"
           />
           <span>
-            <b>Hands-free</b> <span className="text-mute">The interviewer waits for a pause in your speech before answering, and never talks over you.</span>
+            <b>Hands-free</b> <span className="text-mute">(recommended). Unmute and just talk, like a call. The interviewer answers when you pause and never talks over you. Mute and it can&apos;t hear you. Headphones work best: the microphone is ignored while the interviewer speaks, so use Interrupt to cut in.</span>
             {!support.continuousReliable && support.continuousReason && <span className="mt-0.5 block text-xs text-mute">{support.continuousReason}</span>}
+          </span>
+        </label>
+        <label className="flex cursor-pointer items-start gap-2 text-sm">
+          <input type="radio" name="voice-mode" checked={!handsFree} onChange={() => loop.setMode("push")} className="mt-1 size-4 accent-amber" />
+          <span>
+            <b>Push-to-talk</b> <span className="text-mute">Hold the button, or tap it to start and tap again to finish. Nothing is sent until you finish, and the microphone is only listening while you talk. Use it if hands-free picks up background noise.</span>
           </span>
         </label>
       </fieldset>

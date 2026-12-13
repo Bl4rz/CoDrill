@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBrowserStt, mapRecognitionError } from "@/lib/voice/browserStt";
 import { prepareForSpeech } from "@/lib/voice/speechText";
 import { detectVoiceSupport } from "@/lib/voice/support";
-import { clampSpeed, parsePrefs } from "@/lib/voice/prefs";
+import { DEFAULT_PREFS, clampSpeed, parsePrefs } from "@/lib/voice/prefs";
 import { isEcho, isMeaningful, looksIncomplete, mergeFinal } from "@/lib/voice/utterance";
 import type { SttEvents } from "@/lib/voice/types";
 
@@ -206,10 +206,60 @@ describe("voice preferences", () => {
     expect(clampSpeed("fast")).toBe(1);
     expect(clampSpeed(NaN)).toBe(1);
   });
-  it("survives stored garbage", () => {
-    expect(parsePrefs("{nope")).toEqual({ speed: 1, mode: "push" });
-    expect(parsePrefs(null)).toEqual({ speed: 1, mode: "push" });
+  it("is hands-free unless the person chose push-to-talk, and survives stored garbage", () => {
+    expect(DEFAULT_PREFS).toEqual({ speed: 1, mode: "continuous" });
+    expect(parsePrefs("{nope")).toEqual({ speed: 1, mode: "continuous" });
+    expect(parsePrefs(null)).toEqual({ speed: 1, mode: "continuous" });
+    expect(parsePrefs('{"speed":1.2}')).toEqual({ speed: 1.2, mode: "continuous" });
     expect(parsePrefs('{"speed":1.2,"mode":"continuous"}')).toEqual({ speed: 1.2, mode: "continuous" });
-    expect(parsePrefs('{"speed":99,"mode":"zzz"}')).toEqual({ speed: 1.5, mode: "push" });
+    expect(parsePrefs('{"speed":1.2,"mode":"push"}')).toEqual({ speed: 1.2, mode: "push" });
+    expect(parsePrefs('{"speed":99,"mode":"zzz"}')).toEqual({ speed: 1.5, mode: "continuous" });
+  });
+});
+
+describe("stored voice preferences", () => {
+  const OLD = "codrill:voice-prefs";
+  const NEW = "codrill:voice-prefs:v2";
+  /** A fresh copy of the store, as after a page load, over a fake localStorage. */
+  async function visit(data: Record<string, string>) {
+    vi.resetModules();
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", { getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => void (data[k] = v), removeItem: (k: string) => void delete data[k] });
+    return import("@/lib/voice/prefs");
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("a new visitor is hands-free", async () => {
+    const m = await visit({});
+    expect(m.getVoicePrefs()).toEqual({ speed: 1, mode: "continuous" });
+  });
+  it("someone who only ever moved the speed slider (the old stored push) is moved to hands-free, and keeps their speed", async () => {
+    const m = await visit({ [OLD]: '{"speed":1.2,"mode":"push"}' });
+    expect(m.getVoicePrefs()).toEqual({ speed: 1.2, mode: "continuous" });
+  });
+  it("changing the speed does not fix the mode", async () => {
+    const data: Record<string, string> = {};
+    let m = await visit(data);
+    m.setVoicePrefs({ speed: 1.1 });
+    expect(JSON.parse(data[NEW])).toEqual({ speed: 1.1 });
+    m = await visit(data);
+    expect(m.getVoicePrefs()).toEqual({ speed: 1.1, mode: "continuous" });
+  });
+  it("an explicit choice of push-to-talk is remembered, including when the speed changes later", async () => {
+    const data: Record<string, string> = {};
+    let m = await visit(data);
+    m.setVoicePrefs({ mode: "push" });
+    m = await visit(data);
+    expect(m.getVoicePrefs().mode).toBe("push");
+    m.setVoicePrefs({ speed: 0.9 });
+    m = await visit(data);
+    expect(m.getVoicePrefs()).toEqual({ speed: 0.9, mode: "push" });
+    m.setVoicePrefs({ mode: "continuous" });
+    m = await visit(data);
+    expect(m.getVoicePrefs().mode).toBe("continuous");
+  });
+  it("storage that throws or holds nonsense falls back to the default", async () => {
+    const m = await visit({ [NEW]: "{nope" });
+    expect(m.getVoicePrefs()).toEqual({ speed: 1, mode: "continuous" });
   });
 });

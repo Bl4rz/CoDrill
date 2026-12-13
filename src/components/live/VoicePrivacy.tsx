@@ -26,7 +26,7 @@ export function VoicePrivacy({ compact = false }: { compact?: boolean }) {
         <ul className="mt-1 list-disc space-y-1 pl-5 text-mute">
           <li>
             <b className="text-paper">Turning your speech into text</b> is done by your browser&apos;s built-in recognition. In Chrome and Edge your audio is sent to Google&apos;s or Microsoft&apos;s speech service, and in Safari to Apple&apos;s.
-            Codrill does not control that service. If you don&apos;t want that, don&apos;t turn the microphone on and type instead.
+            Codrill does not control that service. In hands-free mode the microphone is listening the whole time you are unmuted (except while the interviewer speaks), and Mute stops it. If you don&apos;t want that, stay muted and type instead.
           </li>
           <li>
             <b className="text-paper">The text of what you say or type</b>, and your code while the editor is shared, is sent to Codrill&apos;s server and on to its AI provider to write the interviewer&apos;s reply. Codrill does not save it on its server. The AI provider handles it under its own terms.
