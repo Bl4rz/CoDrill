@@ -42,7 +42,7 @@ export function ChatPanel({
   disabled: boolean;
   /** Help controls. They differ by mode (a realistic interview has no explain or example) and by phase. */
   assist: Assist;
-  /** The push-to-talk bar, shown above the text box. Typing always works without it. */
+  /** The mute switch (or push-to-talk bar), shown above the text box. Typing always works without it. */
   talk?: ReactNode;
   /** Set when the last request to the interviewer failed */
   issue: { message: string; onRetry: () => void } | null;
