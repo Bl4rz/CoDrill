@@ -6,7 +6,26 @@ import { z } from "zod";
 import { isVisualId, VISUALS, VISUAL_IDS, type VisualId } from "../engine/visuals";
 import { getCodeExample } from "./codeExamples";
 import { getAvailableResource } from "./resources";
-import { BINARY_DEFAULT, HASH_DEFAULT, LIST_DEFAULT, LIST_OPS, REC_DEFAULT, REC_FUNCTIONS, REC_LIMITS, type BinaryParams, type HashParams, type ListParams, type RecParams } from "./steps";
+import {
+  BINARY_DEFAULT,
+  HASH_DEFAULT,
+  LIST_DEFAULT,
+  LIST_OPS,
+  REC_DEFAULT,
+  REC_FUNCTIONS,
+  REC_LIMITS,
+  SORT_ALGOS,
+  SORT_DEFAULT,
+  SORT_LIMITS,
+  SQ_DEFAULT,
+  SQ_STRUCTURES,
+  type BinaryParams,
+  type HashParams,
+  type ListParams,
+  type RecParams,
+  type SQParams,
+  type SortParams,
+} from "./steps";
 
 export const PRESENT_KINDS = ["workspace", "visual", "video", "image", "code_example", "close"] as const;
 export type PresentKind = (typeof PRESENT_KINDS)[number];
@@ -25,6 +44,8 @@ export const visualParamsSchema = z.strictObject({
   value: int(0, 99).optional(),
   fn: z.enum(REC_FUNCTIONS).optional(),
   n: int(1, 6).optional(),
+  algo: z.enum(SORT_ALGOS).optional(),
+  structure: z.enum(SQ_STRUCTURES).optional(),
 });
 export type VisualParams = z.infer<typeof visualParamsSchema>;
 
@@ -45,7 +66,9 @@ export type ResolvedVisual =
   | { id: "binary-search"; kind: "stepper"; params: BinaryParams }
   | { id: "hash-map"; kind: "stepper"; params: HashParams }
   | { id: "linked-list"; kind: "stepper"; params: ListParams }
-  | { id: "recursion"; kind: "stepper"; params: RecParams };
+  | { id: "recursion"; kind: "stepper"; params: RecParams }
+  | { id: "sorting"; kind: "stepper"; params: SortParams }
+  | { id: "stack-queue"; kind: "stepper"; params: SQParams };
 
 /**
  * Turn the (optional, bounded) parameters into exactly what one demonstration needs. Missing ones take the
@@ -78,6 +101,18 @@ export function resolveVisual(id: VisualId, raw?: VisualParams): { visual: Resol
       const { min, max } = REC_LIMITS[fn];
       if (n < min || n > max) return { visual: { id, kind: "stepper", params: REC_DEFAULT }, reset: true };
       return { visual: { id, kind: "stepper", params: { fn, n } }, reset: false };
+    }
+    case "sorting": {
+      const algo = p.algo ?? SORT_DEFAULT.algo;
+      const array = p.array ?? SORT_DEFAULT.array;
+      // Long lists make a run too long to follow, so a list outside the limits means the default one is shown.
+      if (array.length < SORT_LIMITS.min || array.length > SORT_LIMITS.max) return { visual: { id, kind: "stepper", params: { ...SORT_DEFAULT, algo } }, reset: true };
+      return { visual: { id, kind: "stepper", params: { algo, array } }, reset: false };
+    }
+    case "stack-queue": {
+      const structure = p.structure ?? SQ_DEFAULT.structure;
+      const values = p.values ?? SQ_DEFAULT.values;
+      return { visual: { id, kind: "stepper", params: { structure, values } }, reset: false };
     }
     default:
       return { visual: { id: id as VisualId, kind: "legacy" }, reset: false };
@@ -140,6 +175,8 @@ const PARAM_KEYS: Partial<Record<VisualId, (keyof VisualParams)[]>> = {
   "hash-map": ["keys", "lookup"],
   "linked-list": ["values", "op", "value"],
   recursion: ["fn", "n"],
+  sorting: ["algo", "array"],
+  "stack-queue": ["structure", "values"],
 };
 function pick(p: VisualParams, keys: (keyof VisualParams)[] = []): VisualParams {
   return Object.fromEntries(keys.filter((k) => p[k] !== undefined).map((k) => [k, p[k]])) as VisualParams;

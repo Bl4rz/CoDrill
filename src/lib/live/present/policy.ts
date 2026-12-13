@@ -18,7 +18,7 @@ const TOPIC_WORDS: [RegExp, TopicId][] = [
   [/hash|dictionar/i, "hash-maps"],
   [/sliding window|off-by-one/i, "sliding-window"],
   [/two pointers|loop invariant/i, "two-pointers"],
-  [/queue/i, "stacks-queues"],
+  [/queue|stack\b|bracket|parenthes/i, "stacks-queues"],
   [/complexity/i, "complexity"],
   [/sort/i, "sorting"],
   [/binary search/i, "binary-search"],

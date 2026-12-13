@@ -14,6 +14,8 @@ export const VISUAL_IDS = [
   "hash-map",
   "linked-list",
   "recursion",
+  "sorting",
+  "stack-queue",
 ] as const;
 export type VisualId = (typeof VISUAL_IDS)[number];
 
@@ -37,6 +39,8 @@ export const VISUALS: Record<VisualId, VisualInfo> = {
   "hash-map": { title: "How a hash map stores and finds keys", blurb: "Keys become bucket numbers. Watch a collision and a lookup.", topic: "hash-maps", difficulty: "beginner", kind: "stepper" },
   "linked-list": { title: "Linked lists", blurb: "Follow, add, remove and reverse nodes by changing pointers.", topic: "linked-lists", difficulty: "beginner", kind: "stepper" },
   recursion: { title: "Recursion and the call stack", blurb: "Watch calls pile up, hit the base case, then unwind.", topic: "recursion", difficulty: "beginner", kind: "stepper" },
+  sorting: { title: "Sorting, step by step", blurb: "Watch bubble, insertion, merge and quick sort put a list in order, and count the work each one does.", topic: "sorting", difficulty: "beginner", kind: "stepper" },
+  "stack-queue": { title: "Stacks, queues and matching brackets", blurb: "Push and pop a stack, add and remove from a queue, and check brackets with a stack.", topic: "stacks-queues", difficulty: "beginner", kind: "stepper" },
 };
 
 export const isVisualId = (x: unknown): x is VisualId => typeof x === "string" && (VISUAL_IDS as readonly string[]).includes(x);
@@ -46,7 +50,6 @@ export const isVisualId = (x: unknown): x is VisualId => typeof x === "string" &
  * cannot offer or promise them. They are listed here so the library can say plainly what is missing.
  */
 export const PLANNED_VISUAL_TOPICS: { topic: TopicId; note: string }[] = [
-  { topic: "sorting", note: "Planned" },
   { topic: "binary-trees", note: "Planned" },
   { topic: "graph-traversal", note: "Planned" },
   { topic: "dynamic-programming", note: "Planned" },
